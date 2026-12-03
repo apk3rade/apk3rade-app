@@ -59,7 +59,8 @@ final class Dl {
   }
   static void kick(Context c) {
     Intent i = new Intent(c, DlService.class);
-    if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    try { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); }
+    catch (Throwable t) { android.util.Log.w("EBEK", "service start failed", t); }
   }
   static boolean active() { synchronized (Dl.class) { for (Rec r : recs) if (r.state == RUNNING || r.state == QUEUED) return true; } return false; }
   static boolean trusted(String url) {

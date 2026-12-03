@@ -10,6 +10,9 @@ import java.util.*;
 public class CheckJob extends JobService {
   static final int ID = 4201;
   static void schedule(Context c) {
+    try { schedule0(c); } catch (Throwable t) { android.util.Log.w("EBEK", "job schedule failed", t); }
+  }
+  static void schedule0(Context c) {
     JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
     if (js.getPendingJob(ID) != null) return;
     js.schedule(new JobInfo.Builder(ID, new ComponentName(c, CheckJob.class))

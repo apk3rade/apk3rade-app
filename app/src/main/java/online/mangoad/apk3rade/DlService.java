@@ -16,9 +16,11 @@ public class DlService extends Service {
 
   @Override public IBinder onBind(Intent i) { return null; }
   @Override public int onStartCommand(Intent i, int f, int id) {
-    channels(this);
-    Notification n = ongoing("جارٍ التحميل", "", 0, true);
-    if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(NID, n);
+    try {
+      channels(this);
+      Notification n = ongoing("جارٍ التحميل", "", 0, true);
+      if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(NID, n);
+    } catch (Throwable t) { android.util.Log.w("EBEK", "startForeground failed", t); }
     Net.init(this); Dl.load(this);
     pump();
     return START_NOT_STICKY;
