@@ -1,0 +1,61 @@
+package online.mangoad.apk3rade;
+
+import org.json.*;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.util.*;
+
+/** Read-only JSON API of the store: app-api.php?a=list|search|app|updates|feed|categories */
+final class Api {
+  static final boolean MOCK = false; // placeholder data until app-api.php exists; the ONE switch
+  static final String BASE = Net.HOME + "app-api.php?a=";
+  static String q(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
+
+  static String uList(int page, String cat, String sort) { return BASE + "list&page=" + page + "&sort=" + sort + (cat.isEmpty() ? "" : "&cat=" + q(cat)); }
+  static String uSearch(String t) { return BASE + "search&q=" + q(t.length() > 60 ? t.substring(0, 60) : t); }
+  static String uApp(String slug) { return BASE + "app&slug=" + q(slug); }
+  static String uCats() { return BASE + "categories"; }
+  static String uUpdates(Collection<String> pk) { return BASE + "updates&packages=" + q(android.text.TextUtils.join(",", pk)); }
+  static String uFeed(String since) { return BASE + "feed&since=" + q(since); }
+
+  static List<AppItem> apps(String json) throws JSONException { return AppItem.list(json); }
+  static AppItem app(String json) throws JSONException { JSONObject r = new JSONObject(json); JSONObject o = r.optJSONObject("app"); return AppItem.from(o != null ? o : r); }
+  static List<String> cats(String json) throws JSONException {
+    JSONArray a = new JSONObject(json).optJSONArray("categories"); List<String> out = new ArrayList<>();
+    if (a != null) for (int i = 0; i < a.length(); i++) { Object o = a.get(i); out.add(o instanceof JSONObject ? ((JSONObject) o).optString("name") : String.valueOf(o)); }
+    return out;
+  }
+  static Map<String, String> versions(String json) throws JSONException {
+    Map<String, String> m = new HashMap<>(); JSONArray a = new JSONObject(json).optJSONArray("updates");
+    if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); m.put(o.optString("package"), o.optString("latest_version")); }
+    return m;
+  }
+  // blocking helpers for background jobs
+  static Map<String, String> updates(Collection<String> pk) throws Exception { return pk.isEmpty() ? new HashMap<>() : versions(MOCK ? mock(uUpdates(pk)) : Net.getString(uUpdates(pk))); }
+  static List<AppItem> feed(String since) throws Exception { return apps(MOCK ? mock(uFeed(since)) : Net.getString(uFeed(since))); }
+
+  // ---- mock responses, same JSON shape as the real endpoints, so parsing is exercised ----
+  static String mock(String url) throws Exception {
+    String a = url.contains("a=") ? url.substring(url.indexOf("a=") + 2).split("&")[0] : "";
+    String[][] d = {{"مليونير الصعيد","ألعاب","1.2.0","24 MB"},{"مرتّل","دينية","2.0.1","11 MB"},{"Mango Gallery","أدوات","3.4.0","18 MB"},{"شيش بيش","ألعاب","1.0.5","32 MB"},{"وحي","دينية","1.1.0","9 MB"},{"برمجة","تعليم","1.0.0","14 MB"}};
+    JSONArray arr = new JSONArray();
+    String qv = param(url, "q"), slug = param(url, "slug"), cat = param(url, "cat");
+    for (int i = 0; i < d.length; i++) {
+      JSONObject o = new JSONObject().put("id", i + 1).put("slug", "mock-" + i).put("name", d[i][0]).put("category", d[i][1]).put("version", d[i][2]).put("size", d[i][3])
+          .put("package", "mock.app" + i).put("developer", "مطور تجريبي").put("description", "بيانات تجريبية للشكل فقط. هذا الوصف لا يمثل تطبيقاً حقيقياً.\nيظهر هنا وصف التطبيق كاملاً.")
+          .put("downloads", "1.2K").put("rating", "4.5").put("apk_url", "");
+      if (a.equals("search") && !d[i][0].contains(qv)) continue;
+      if (a.equals("list") && !cat.isEmpty() && !d[i][1].equals(cat)) continue;
+      if (a.equals("app")) { if (!("mock-" + i).equals(slug)) continue; return new JSONObject().put("app", o.put("versions", new JSONArray().put(new JSONObject().put("version", d[i][2]).put("date", "2026-12-01").put("notes", "تحسينات عامة")))).toString(); }
+      arr.put(o);
+    }
+    if (a.equals("categories")) return "{\"categories\":[\"ألعاب\",\"دينية\",\"أدوات\",\"تعليم\"]}";
+    if (a.equals("updates") || a.equals("feed")) return "{\"apps\":[]}";
+    if (a.equals("list") && !param(url, "page").equals("1")) return "{\"apps\":[]}";
+    return new JSONObject().put("apps", arr).toString();
+  }
+  static String param(String url, String k) {
+    int i = url.indexOf("&" + k + "="); if (i < 0) return ""; String v = url.substring(i + k.length() + 2); int e = v.indexOf('&'); if (e >= 0) v = v.substring(0, e);
+    try { return URLDecoder.decode(v, "UTF-8"); } catch (Exception x) { return v; }
+  }
+}
