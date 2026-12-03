@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
@@ -11,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** Own download queue: pause/resume (HTTP Range), 2 at a time, app-scoped storage, no storage permission. */
 final class Dl {
   static final int QUEUED = 0, RUNNING = 1, PAUSED = 2, DONE = 3, FAILED = 4;
-  static class Rec { long id; String name = "", pkg = "", ver = "", slug = "", icon = "", url = "", err = "", sha = ""; int state; long done, total; volatile boolean stop; }
+  static class Rec { long id; String name = "", pkg = "", ver = "", slug = "", icon = "", url = "", err = "", sha = ""; int state; long done, total; volatile boolean stop; volatile double speed; long lastB; }
   static final List<Rec> recs = new ArrayList<>();
   static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
   static boolean loaded;
@@ -66,7 +68,7 @@ final class Dl {
   static boolean trusted(String url) {
     try { String h = new java.net.URL(url).getHost(); return h.endsWith(".mangoad.online") || h.equals("mangoad.online") || h.endsWith(".supabase.co"); } catch (Exception e) { return false; }
   }
-  static String mb(long b) { return b <= 0 ? "" : String.format(Locale.US, "%.1f MB", b / 1048576.0); }
+  static String mb(long b) { return b <= 0 ? "" : Fmt.mega(b / 1048576.0); }
   static String latest(Context c, String pkg) { return T.p(c).getString("latest_" + pkg, ""); }
   static boolean newer(String latest, String have) {
     if (latest.isEmpty() || have.isEmpty() || latest.equals(have)) return false;

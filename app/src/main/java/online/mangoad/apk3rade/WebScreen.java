@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
@@ -12,13 +14,14 @@ final class WebScreen extends Screen {
   WebScreen(String title, String url) { this.title = title; this.url = url; }
   @Override View create() {
     FrameLayout f = new FrameLayout(a);
+    LinearLayout page = U.col(a); page.addView(U.appBar(a, title, () -> a.pop(), 0, null));
     sw = new SwipeRefreshLayout(a); web = new WebView(a); sw.addView(web); f.addView(sw);
     offline = U.errorView(a, "لا يوجد اتصال بالإنترنت", () -> { failed = false; offline.setVisibility(View.GONE); web.reload(); });
     offline.setBackgroundColor(T.bg); offline.setVisibility(View.GONE); f.addView(offline);
     web.setBackgroundColor(T.bg);
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
     s.setUserAgentString(Net.ua);
-    sw.setColorSchemeColors(T.accent); sw.setOnRefreshListener(() -> web.reload());
+    sw.setColorSchemeColors(T.primary); sw.setOnRefreshListener(() -> web.reload());
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl(); String h = u.getHost();
@@ -39,7 +42,7 @@ final class WebScreen extends Screen {
       } catch (Exception e) { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception x) { } }
     });
     web.loadUrl(url);
-    return f;
+    page.addView(f, new LinearLayout.LayoutParams(-1, 0, 1)); return page;
   }
   @Override boolean onBack() { if (web != null && web.canGoBack()) { web.goBack(); return true; } return false; }
 }

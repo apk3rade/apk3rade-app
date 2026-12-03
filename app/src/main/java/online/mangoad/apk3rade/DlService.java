@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.app.*;
 import android.content.Context;
 import android.content.Intent;
@@ -31,7 +33,7 @@ public class DlService extends Service {
     nm.createNotificationChannel(new NotificationChannel("dl_done", "اكتمال التحميل", NotificationManager.IMPORTANCE_DEFAULT));
   }
   PendingIntent open() {
-    Intent i = new Intent(this, MainActivity.class).putExtra("tab", 3).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    Intent i = new Intent(this, MainActivity.class).putExtra("tab", 2).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
     return PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
   Notification ongoing(String title, String text, int pct, boolean indeterminate) {
@@ -80,7 +82,7 @@ public class DlService extends Service {
             if (r.stop) return; // paused or removed: leave the .part for resume
             out.write(buf, 0, n); r.done += n;
             long now = System.currentTimeMillis();
-            if (now - lastUi > 400) { lastUi = now; progress(r); Dl.changed(); }
+            if (now - lastUi > 400) { if (lastUi > 0) { double inst = (r.done - r.lastB) * 1000.0 / Math.max(1, now - lastUi); r.speed = r.speed <= 0 ? inst : r.speed * 0.7 + inst * 0.3; } r.lastB = r.done; lastUi = now; progress(r); Dl.changed(); }
             if (now - lastSave > 3000) { lastSave = now; Dl.persist(this); }
           }
         }

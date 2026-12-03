@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.app.*;
 import android.app.job.*;
 import android.content.*;

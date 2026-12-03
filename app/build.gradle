@@ -7,8 +7,8 @@ android {
     applicationId 'online.mangoad.apk3rade'
     minSdk 29
     targetSdk 35
-    versionCode 3
-    versionName '2.0.1'
+    versionCode 5
+    versionName '3.0.0'
   }
   signingConfigs { release {
     storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
@@ -22,9 +22,10 @@ android {
     proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
     signingConfig signingConfigs.release
   } }
-  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
 }
 dependencies {
+  implementation project(':core')
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.robolectric:robolectric:4.13'
   testImplementation 'androidx.test:core:1.5.0'

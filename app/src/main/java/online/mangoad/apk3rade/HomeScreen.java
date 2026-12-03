@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
@@ -9,26 +11,43 @@ import androidx.recyclerview.widget.*;
 import java.util.*;
 
 final class HomeScreen extends Screen {
-  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; String cat = "", sort = "new"; int page = 1; boolean loading, done; int gen;
-  TextView sNew, sPop; final List<AppItem> apps = new ArrayList<>(); final TreeMap<Integer, List<AppItem>> pages = new TreeMap<>(); Object state; // state: null | "loading" | "empty" | error String[]
+  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; HorizontalScrollView fs, chipScroll; TextView sortLbl;
+  String cat = "", sort = "new"; int page = 1; boolean loading, done; int gen; int sortMode = 0;
+  final List<AppItem> apps = new ArrayList<>(); final TreeMap<Integer, List<AppItem>> pages = new TreeMap<>(); Object state; // null | "loading" | "empty" | String[] error
   static final Object HEADER = new Object();
+  static final String[] SORT_LABEL = {"الأحدث", "الأكثر تحميلاً", "الاسم"};
+  final Runnable lis = () -> { if (adp != null) adp.notifyDataSetChanged(); };
 
   @Override boolean top() { return true; }
   @Override View create() {
     Context c = a;
-    header = U.col(c); header.setPadding(0, T.dp(c, T.S2), 0, T.dp(c, T.S2));
-    updateBox = U.col(c); header.addView(updateBox);
-    LinearLayout sb = U.row(c); sb.setPadding(T.dp(c, 14), T.dp(c, 13), T.dp(c, 14), T.dp(c, 13)); sb.setBackground(U.bg(c, T.surface, T.RADIUS, T.line));
-    sb.addView(U.icon(c, R.drawable.ic_search, T.sub, 20)); sb.addView(U.tv(c, "  ابحث في المتجر...", T.BODY, T.sub, false)); sb.setOnClickListener(v -> a.tab(1));
-    header.addView(sb, Cards.gapLp(c));
-    featured = U.row(c); HorizontalScrollView fs = new HorizontalScrollView(c); fs.setHorizontalScrollBarEnabled(false); fs.addView(featured); fs.setVisibility(View.GONE); fs.setTag("fs");
-    header.addView(fs, Cards.gapLp(c));
-    chips = U.row(c); HorizontalScrollView hs = new HorizontalScrollView(c); hs.setHorizontalScrollBarEnabled(false); hs.addView(chips); header.addView(hs, Cards.gapLp(c));
-    LinearLayout so = U.row(c);
-    sNew = U.tv(c, "الأحدث", T.BODY, T.text, true); sPop = U.tv(c, "الأكثر تحميلاً", T.BODY, T.sub, true); sNew.setPadding(0, 0, T.dp(c, T.S5), 0);
-    sNew.setOnClickListener(v -> setSort("new")); sPop.setOnClickListener(v -> setSort("popular")); so.addView(sNew); so.addView(sPop);
-    header.addView(so);
-    rv = new RecyclerView(c); rv.setClipToPadding(false); rv.setPadding(T.dp(c, T.S4), 0, T.dp(c, T.S4), T.dp(c, T.S5));
+    header = U.col(c);
+    // top bar: wordmark at the start, bell at the end
+    LinearLayout bar = U.row(c); bar.setPadding(T.dp(c, 16), T.dp(c, 4), T.dp(c, 16), T.dp(c, 4)); bar.setMinimumHeight(T.dp(c, 56));
+    bar.addView(MainActivity.wordmark(c, 34, false)); bar.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+    FrameLayout bell = new FrameLayout(c); bell.setBackground(U.bg(c, T.surface, 14, T.line));
+    bell.addView(U.icon(c, R.drawable.ic_bell, T.text, 22), new FrameLayout.LayoutParams(T.dp(c, 22), T.dp(c, 22), Gravity.CENTER));
+    bell.setOnClickListener(v -> a.push(new NotifScreen())); U.press(bell); bar.addView(bell, new LinearLayout.LayoutParams(T.dp(c, 48), T.dp(c, 48)));
+    header.addView(bar);
+    updateBox = U.col(c); updateBox.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); header.addView(updateBox);
+    // search field
+    LinearLayout sb = U.row(c); sb.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); sb.setBackground(U.bg(c, T.surface, 14, T.line));
+    sb.addView(U.tv(c, "ابحث عن تطبيق أو لعبة", 15, T.muted, 400, 24), new LinearLayout.LayoutParams(0, -2, 1)); sb.addView(U.icon(c, R.drawable.ic_search, T.muted, 20));
+    sb.setOnClickListener(v -> a.tab(1)); U.press(sb);
+    LinearLayout.LayoutParams sp = U.lp(-1, T.dp(c, 48)); sp.setMargins(T.dp(c, 16), T.dp(c, 8), T.dp(c, 16), T.dp(c, 12)); header.addView(sb, sp);
+    // category chips
+    chips = U.row(c); chips.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
+    chipScroll = new HorizontalScrollView(c); chipScroll.setHorizontalScrollBarEnabled(false); chipScroll.setClipToPadding(false); chipScroll.addView(chips); header.addView(chipScroll, U.lp(-1, T.dp(c, 48)));
+    // featured
+    LinearLayout fh = U.section(c, "مختارات لك", null, 0, null); fh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); fh.setTag("fh"); header.addView(fh, U.lpm(-1, -2, 8));
+    featured = U.row(c); featured.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
+    fs = new HorizontalScrollView(c); fs.setHorizontalScrollBarEnabled(false); fs.addView(featured); header.addView(fs, U.lpm(-1, -2, 4));
+    // latest + sort
+    LinearLayout lh = U.section(c, "أحدث التطبيقات", SORT_LABEL[0], R.drawable.ic_sort, v -> cycleSort()); lh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); header.addView(lh, U.lpm(-1, -2, 12));
+    sortLbl = (TextView) ((LinearLayout) lh.getChildAt(1)).getChildAt(2);
+    setFeaturedVisible(false);
+
+    rv = new RecyclerView(c); rv.setClipToPadding(false); rv.setPadding(0, 0, 0, T.dp(c, T.S5));
     int cols = Cards.columns(c); GridLayoutManager gm = new GridLayoutManager(c, cols);
     gm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() { @Override public int getSpanSize(int p) { return adp.items.get(p) instanceof AppItem ? 1 : cols; } });
     rv.setLayoutManager(gm); rv.setItemViewCacheSize(12);
@@ -54,15 +73,36 @@ final class HomeScreen extends Screen {
     loadCats(); reload(); checkSelfUpdate();
     return root;
   }
+  @Override void onShow() { Dl.listeners.add(lis); if (adp != null) adp.notifyDataSetChanged(); }
+  @Override void onHide() { Dl.listeners.remove(lis); }
+  void setFeaturedVisible(boolean on) { fs.setVisibility(on ? View.VISIBLE : View.GONE); View fh = header.findViewWithTag("fh"); if (fh != null) fh.setVisibility(on ? View.VISIBLE : View.GONE); }
   View stateView(Object o) {
     if (o instanceof String[]) return U.errorView(a, ((String[]) o)[0], () -> reload());
-    if ("loading".equals(o)) { ProgressBar pb = new ProgressBar(a); pb.setPadding(0, T.dp(a, T.S5), 0, T.dp(a, T.S5)); return pb; }
-    TextView t = U.tv(a, "لا توجد تطبيقات هنا بعد", T.BODY, T.sub, false); t.setGravity(Gravity.CENTER); t.setPadding(0, T.dp(a, 40), 0, 0); return t;
+    if ("loading".equals(o)) return skeleton();
+    return U.state(a, R.drawable.ic_search, false, "لا توجد تطبيقات هنا بعد", "جرّب تصنيفاً آخر.", null, null, null, null);
+  }
+  View skeleton() {
+    LinearLayout l = U.col(a);
+    for (int i = 0; i < 4; i++) {
+      LinearLayout r = U.row(a); r.setPadding(T.dp(a, 16), T.dp(a, 10), T.dp(a, 16), T.dp(a, 10)); r.setMinimumHeight(T.dp(a, 88));
+      View ic = new View(a); ic.setBackground(U.bg(a, T.elevated, 12, 0)); r.addView(ic, new LinearLayout.LayoutParams(T.dp(a, 56), T.dp(a, 56)));
+      LinearLayout m = U.col(a); m.setPadding(T.dp(a, 12), 0, 0, 0);
+      View n1 = new View(a); n1.setBackground(U.bg(a, T.elevated, 6, 0)); m.addView(n1, U.lp(T.dp(a, 150), T.dp(a, 14)));
+      View n2 = new View(a); n2.setBackground(U.bg(a, T.elevated, 6, 0)); m.addView(n2, U.lpm(T.dp(a, 100), T.dp(a, 12), 10));
+      r.addView(m); l.addView(r);
+    }
+    return l;
   }
   void render() {
-    List<Object> l = new ArrayList<>(); l.add(HEADER); l.addAll(apps); if (state != null) l.add(state); adp.set(l);
+    List<Object> l = new ArrayList<>(); l.add(HEADER); l.addAll(sorted()); if (state != null) l.add(state); adp.set(l);
   }
-  void setSort(String s) { sort = s; sNew.setTextColor(s.equals("new") ? T.text : T.sub); sPop.setTextColor(s.equals("popular") ? T.text : T.sub); reload(); }
+  List<AppItem> sorted() {
+    if (sortMode != 2) return apps; List<AppItem> c = new ArrayList<>(apps); Collections.sort(c, (x, y) -> x.name.compareTo(y.name)); return c;
+  }
+  void cycleSort() {
+    sortMode = (sortMode + 1) % 3; sortLbl.setText(SORT_LABEL[sortMode]); sort = sortMode == 1 ? "popular" : "new";
+    if (sortMode == 2) render(); else reload();
+  }
   void loadCats() {
     Net.swr(Api.uCats(), new Net.Swr() {
       public void data(String j, boolean cached) { try { List<String> l = Api.cats(j); chips.removeAllViews(); addChip("الكل", ""); for (String s : l) addChip(s, s); } catch (Exception e) { } }
@@ -71,10 +111,9 @@ final class HomeScreen extends Screen {
   }
   void addChip(String label, String value) {
     Context c = a; boolean on = cat.equals(value);
-    TextView t = U.tv(c, label, T.SMALL + 0.5f, on ? T.onAccent : T.accentText, true);
-    t.setPadding(T.dp(c, T.S4), T.dp(c, 9), T.dp(c, T.S4), T.dp(c, 9)); t.setBackground(U.bg(c, on ? T.accent : T.chip, 20, 0));
-    LinearLayout.LayoutParams p = U.lp(-2, -2); p.setMarginEnd(T.dp(c, T.S2));
-    t.setOnClickListener(v -> { cat = value; for (int i = 0; i < chips.getChildCount(); i++) { TextView x = (TextView) chips.getChildAt(i); boolean o = x.getText().toString().equals(label); x.setTextColor(o ? T.onAccent : T.accentText); x.setBackground(U.bg(c, o ? T.accent : T.chip, 20, 0)); } reload(); });
+    TextView t = U.chip(c, label, on, null);
+    LinearLayout.LayoutParams p = U.lp(-2, T.dp(c, 36)); p.setMarginEnd(T.dp(c, T.S2)); p.topMargin = T.dp(c, 6);
+    t.setOnClickListener(v -> { cat = value; for (int i = 0; i < chips.getChildCount(); i++) { TextView x = (TextView) chips.getChildAt(i); boolean o = x.getText().toString().equals(label); x.setTextColor(o ? T.onPrimary : T.text); x.setTypeface(T.face(o ? 600 : 500)); x.setBackground(U.bg(c, o ? T.primary : T.surface, 999, o ? 0 : T.line)); } reload(); });
     chips.addView(t, p);
   }
   void reload() { gen++; page = 1; done = false; loading = false; apps.clear(); pages.clear(); state = "loading"; render(); more(); }
@@ -92,19 +131,15 @@ final class HomeScreen extends Screen {
           render(); for (AppItem it : l) Net.prefetch(it.icon, 160);
         } catch (Exception e) { loading = false; if (pages.isEmpty()) { state = new String[]{"تعذر قراءة البيانات"}; render(); } }
       }
-      public void fail(String e, boolean had) { loading = false; if (g != gen || had) return; if (pg == 1) { state = new String[]{"تعذر تحميل التطبيقات"}; render(); } }
+      public void fail(String e, boolean had) { loading = false; if (g != gen || had) return; if (pg == 1) { state = new String[]{"لا يوجد اتصال بالإنترنت"}; render(); } }
     });
   }
   void fillFeatured(List<AppItem> l) {
-    View fs = header.findViewWithTag("fs"); featured.removeAllViews();
-    if (!sort.equals("new") || !cat.isEmpty() || l.size() < 3) { fs.setVisibility(View.GONE); return; }
-    fs.setVisibility(View.VISIBLE);
+    featured.removeAllViews();
+    if (sortMode != 0 || !cat.isEmpty() || l.size() < 3) { setFeaturedVisible(false); return; }
+    setFeaturedVisible(true);
     for (int i = 0; i < Math.min(6, l.size()); i++) {
-      AppItem it = l.get(i); LinearLayout b = U.col(a); b.setGravity(Gravity.CENTER_HORIZONTAL); b.setPadding(T.dp(a, T.S3), T.dp(a, T.S3), T.dp(a, T.S3), T.dp(a, T.S3)); b.setBackground(U.bg(a, T.surface, T.RADIUS, T.line));
-      ImageView ic = Cards.iconView(a, 72, 18); Net.image(ic, it.icon, 200); b.addView(ic, new LinearLayout.LayoutParams(T.dp(a, 72), T.dp(a, 72)));
-      TextView n = U.tv(a, it.name, T.SMALL, T.text, true); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.END); n.setGravity(Gravity.CENTER); n.setPadding(0, T.dp(a, T.S2), 0, 0); b.addView(n, new LinearLayout.LayoutParams(T.dp(a, 84), -2));
-      b.setOnClickListener(v -> a.push(new DetailScreen(it.slug, it)));
-      LinearLayout.LayoutParams p = U.lp(-2, -2); p.setMarginEnd(T.dp(a, T.S2)); featured.addView(b, p);
+      View f = Cards.featured(a, l.get(i)); LinearLayout.LayoutParams p = U.lp(T.dp(a, 312), T.dp(a, 168)); p.setMarginEnd(T.dp(a, 12)); featured.addView(f, p);
     }
   }
   void checkSelfUpdate() {
@@ -114,10 +149,9 @@ final class HomeScreen extends Screen {
         updateBox.removeAllViews();
         for (AppItem it : l) {
           if (!own.equals(it.pkg) || !Dl.newer(it.version, BuildConfigInfo.version(a))) continue;
-          LinearLayout b = U.row(a); b.setPadding(T.dp(a, T.S4), T.dp(a, T.S3), T.dp(a, T.S4), T.dp(a, T.S3)); b.setBackground(U.bg(a, T.accent, T.RADIUS, 0));
-          b.addView(U.tv(a, "يتوفر إصدار جديد من التطبيق: " + it.version, T.SMALL + 0.5f, T.onAccent, true), new LinearLayout.LayoutParams(0, -2, 1));
-          b.addView(U.tv(a, "تحديث", T.SMALL + 0.5f, T.onAccent, true));
-          b.setOnClickListener(x -> a.push(new DetailScreen(it.slug, it)));
+          LinearLayout b = U.row(a); b.setPadding(T.dp(a, 16), T.dp(a, 12), T.dp(a, 16), T.dp(a, 12)); b.setBackground(U.bg(a, T.tint, 16, T.line));
+          b.addView(U.tv(a, "يتوفر إصدار جديد من إيبك عربي: " + it.version, 14, T.text, 600, 20), new LinearLayout.LayoutParams(0, -2, 1));
+          b.addView(U.smallBtn(a, "تحديث", x -> a.push(new DetailScreen(it.slug, it))));
           updateBox.addView(b, Cards.gapLp(a));
         }
       }

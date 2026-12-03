@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;

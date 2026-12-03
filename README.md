@@ -6,4 +6,4 @@ Unit test (Robolectric launch test): `gradle testDebugUnitTest`.
 Version: app/build.gradle (versionCode/versionName). Never regenerate the signing key after the first release.
 
 ## Releases
-Push a tag like `v2.0.1` and GitHub Actions builds, signs and publishes `ebek-arabi-<version>.apk` as a Release. The signing key lives only in repository secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD). Never replace it, or updates will not install.
+Push a tag like `v3.0.0` and GitHub Actions builds, signs and publishes `ebek-arabi-<version>.apk` as a Release. The signing key lives only in repository secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD). Never replace it, or updates will not install.

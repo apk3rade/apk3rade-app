@@ -1,5 +1,7 @@
 package online.mangoad.apk3rade;
 
+import online.mangoad.core.*;
+
 import android.content.Context;
 import org.json.*;
 import java.util.*;
@@ -30,5 +32,6 @@ final class Fav {
     List<String> l = history(c); l.remove(q); l.add(0, q); while (l.size() > 12) l.remove(l.size() - 1);
     T.p(c).edit().putString("hist", new JSONArray(l).toString()).apply();
   }
+  static void removeHistory(Context c, String q) { List<String> l = history(c); l.remove(q); T.p(c).edit().putString("hist", new JSONArray(l).toString()).apply(); }
   static void clearHistory(Context c) { T.p(c).edit().remove("hist").apply(); }
 }
