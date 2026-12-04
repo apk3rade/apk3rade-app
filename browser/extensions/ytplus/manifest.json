@@ -1,0 +1,17 @@
+{
+  "id": "com.comango.ytplus",
+  "name": "YouTube Plus",
+  "name_ar": "يوتيوب بلس",
+  "version": "1.0.0",
+  "description": "أزرار سرعة التشغيل، إخفاء الشورتس، وطبقة إضافية لتخطي الإعلانات في يوتيوب.",
+  "author": "Comango",
+  "matches": ["https://m.youtube.com/*", "https://www.youtube.com/*"],
+  "run_at": "document_end",
+  "js": ["scripts/ytplus.js"],
+  "css": ["styles/ytplus.css"],
+  "settings": [
+    {"key": "speed", "type": "toggle", "label": "أزرار سرعة التشغيل", "default": true},
+    {"key": "hideShorts", "type": "toggle", "label": "إخفاء الشورتس", "default": true},
+    {"key": "skipAds", "type": "toggle", "label": "تخطي الإعلانات (طبقة إضافية)", "default": true}
+  ]
+}

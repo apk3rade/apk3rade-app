@@ -25,15 +25,18 @@ final class AdBlock {
         for (String s : h) HOSTS.add(s);
     }
     static int size() { return HOSTS.size(); }
+    static volatile boolean loadedHosts = false;
     static void load(final Context c) {
+        if (loadedHosts) return; loadedHosts = true;
         new Thread(() -> {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("hosts.txt")))) {
                 String l; while ((l = r.readLine()) != null) { l = l.trim(); if (!l.isEmpty()) HOSTS.add(l); }
             } catch (Exception ignored) {}
         }).start();
     }
+    static volatile boolean hostsOn = true;
     static boolean blocked(String host) {
-        if (host == null) return false;
+        if (host == null || !hostsOn) return false;
         while (true) {
             if (HOSTS.contains(host)) return true;
             int i = host.indexOf('.');

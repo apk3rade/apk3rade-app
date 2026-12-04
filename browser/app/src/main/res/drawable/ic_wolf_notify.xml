@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar notification icon: white wolf silhouette, 24dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+      android:pathData="M16,4 L38,26 L54,38 L70,26 L92,4 L88,48 L72,64 L60,80 L58,90 L50,90 L48,80 L36,64 L20,48 Z M31,43 L46,49 L46,54 L31,48 Z M77,43 L62,49 L62,54 L77,48 Z"/>
+</vector>

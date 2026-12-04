@@ -16,11 +16,17 @@ final class ContentFilter {
     static final List<String> GENERIC_CSS = Collections.synchronizedList(new ArrayList<>());
     static final Map<String, List<String>> SITE_CSS = new ConcurrentHashMap<>();
     static volatile boolean ready = false;
+    static volatile int injections = 0;
     static volatile int networkRules = 0, cosmeticRules = 0;
 
-    static void load(final Context c, final Runnable done) {
+    static void load(final Context c, final Runnable done) { load(c, new String[]{"easylist.txt", "easyprivacy.txt"}, done); }
+
+    /** (Re)loads the given list files only; used when the user switches lists on or off. */
+    static void load(final Context c, final String[] files, final Runnable done) {
         new Thread(() -> {
-            for (String f : new String[]{"easylist.txt", "easyprivacy.txt"}) {
+            ready = false;
+            HOST_RULES.clear(); EXCEPT.clear(); GENERIC_CSS.clear(); SITE_CSS.clear(); networkRules = 0; cosmeticRules = 0; resetCache();
+            for (String f : files) {
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(f), "UTF-8"))) {
                     String l; while ((l = r.readLine()) != null) parse(l);
                 } catch (Exception ignored) {}
@@ -157,6 +163,7 @@ final class ContentFilter {
     }
 
     private static String cachedGeneric;
+    static synchronized void resetCache() { cachedGeneric = null; }
     static synchronized String genericChunks() {
         if (!ready) return "[]";
         if (cachedGeneric == null) cachedGeneric = cssChunks(GENERIC_CSS, 60);
@@ -182,19 +189,24 @@ final class ContentFilter {
         for (String h : offHosts) { if (off.length() > 1) off.append(','); off.append('\'').append(js(h)).append('\''); }
         off.append(']');
         return "(function(){try{var H=location.hostname.replace(/^www\\./,'');var OFF=" + off + ";"
-            + "if(OFF.indexOf(H)>=0||OFF.indexOf(location.hostname)>=0)return;"
+            + "if(OFF.indexOf(H)>=0||OFF.indexOf(location.hostname)>=0)return;if(document.getElementById('cmg-css'))return;"
             + "var NOREELS=" + noReels + ";"
             + "var GEN=" + genericChunks() + ";"
             + "var st=document.createElement('style');st.id='cmg-css';(document.head||document.documentElement).appendChild(st);"
             + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
-            + "add(GEN);" + SITE_JS + "}catch(e){}})();";
+            + "add(GEN);" + siteJs() + "}catch(e){}})();";
     }
 
-    static final String SITE_JS =
-        "var yt=/(^|\\.)youtube\\.com$/.test(location.hostname);"
-        + "if(yt){"
-        + "add(['#masthead-ad,#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-display-ad-renderer,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-statement-banner-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-companion-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-ad-renderer,.ad-container,.video-ads,ytd-merch-shelf-renderer,#related ytd-ad-slot-renderer{display:none!important}']);"
-        + "if(NOREELS)add(['ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,a[href^=\"/shorts\"],ytd-guide-entry-renderer:has(a[title=\"Shorts\"]),ytd-mini-guide-entry-renderer[aria-label=\"Shorts\"],ytm-pivot-bar-item-renderer:has(.pivot-shorts){display:none!important}']);"
+    /** YouTube, Facebook/Instagram and TikTok clean-up. The YouTube selectors come from Rules, so a
+     *  signed rules update can fix YouTube breakage without a new build. */
+    static String siteJs() {
+        String ads = Rules.hide(Rules.ads), shorts = Rules.hide(Rules.shorts), layout = Rules.hide(Rules.layout);
+        return "var yt=/(^|\\.)youtube\\.com$/.test(location.hostname);"
+            + "if(yt){"
+            + (ads.isEmpty() ? "" : "add(['" + js(ads) + "']);")
+            + (layout.isEmpty() ? "" : "add(['" + js(layout) + "']);")
+            + "add(" + Rules.rawJs() + ");"
+            + (shorts.isEmpty() ? "" : "if(NOREELS)add(['" + js(shorts) + "']);")
         + "var strip=function(o){try{if(o&&typeof o==='object'){delete o.adPlacements;delete o.playerAds;delete o.adSlots;if(o.playerResponse)strip(o.playerResponse);}}catch(e){}return o};"
         + "var oj=JSON.parse;JSON.parse=function(){return strip(oj.apply(this,arguments))};"
         + "var of=Response.prototype.json;Response.prototype.json=function(){return of.apply(this,arguments).then(strip)};"
@@ -213,4 +225,5 @@ final class ContentFilter {
         + "setInterval(scan,1200);"
         + "}"
         + "if(/(^|\\.)tiktok\\.com$/.test(location.hostname)){add(['[data-e2e=\"feed-ad\"],[class*=\"DivAdContainer\"],[class*=\"ad-banner\"]{display:none!important}']);}";
+    }
 }

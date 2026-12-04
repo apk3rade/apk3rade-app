@@ -53,6 +53,8 @@ public class DownloaderActivity extends Activity {
     Button analyzeBtn, dlBtn, cancelBtn;
     // current choice: "v:<height>", "mp3", "m4a"
     String choice;
+    String choiceLabel = "";
+    String analyzedUrl;
     VideoInfo info;
     String processId;
     volatile boolean busy;
@@ -64,7 +66,8 @@ public class DownloaderActivity extends Activity {
         int th = getSharedPreferences("mb", MODE_PRIVATE).getInt("theme", 0);
         boolean sys = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         dark = th == 2 || (th == 0 && sys);
-        bg = dark ? 0xFF14142B : 0xFFFFFFFF; fg = dark ? 0xFFEDEDED : 0xFF202124; field = dark ? 0xFF24243F : 0xFFF1F3F4;
+        Ds.dark = dark; Ds.pal = 3; Ds.init(this); Ds.setFont(this, getSharedPreferences("mb", MODE_PRIVATE).getBoolean("sysfont", false));
+        bg = Ds.bg(); fg = Ds.text(); field = Ds.night() ? Ds.surface() : 0xFFE7EDF5;
         getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg);
         if (!dark) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         build();
@@ -112,17 +115,17 @@ public class DownloaderActivity extends Activity {
 
     Button btn(String t, boolean primary) {
         Button b = new Button(this);
-        b.setText(t); b.setAllCaps(false); b.setTextSize(15);
+        b.setText(t); b.setAllCaps(false); b.setTextSize(15); b.setTypeface(Ds.reg);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(primary ? 0xFFFF8F00 : field); g.setCornerRadius(dp(24));
+        g.setColor(primary ? Ds.primary() : field); g.setCornerRadius(dp(24));
         b.setBackground(g);
-        b.setTextColor(primary ? 0xFF14142B : fg);
+        b.setTextColor(primary ? (Ds.night() ? 0xFF0B1017 : 0xFFFFFFFF) : fg);
         b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         ((LinearLayout.LayoutParams) b.getLayoutParams()).topMargin = dp(10);
         return b;
     }
 
-    TextView tv(String s, int size, int color) { TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color); return v; }
+    TextView tv(String s, int size, int color) { TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color); v.setTypeface(Ds.reg); return v; }
 
     void build() {
         ScrollView sv = new ScrollView(this);
@@ -131,17 +134,31 @@ public class DownloaderActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(20), dp(24), dp(20), dp(24));
-        TextView h = tv("تحميل فيديو", 24, 0xFFFF8F00);
-        h.setTypeface(null, android.graphics.Typeface.BOLD);
-        col.addView(h);
-        col.addView(tv("الصق رابط الفيديو أو شاركه مع كومانجو، واختار الجودة أو صوت فقط.", 14, 0xFF8A8A8A));
-        link = new EditText(this);
+        LinearLayout hrow = new LinearLayout(this); hrow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView wm = new ImageView(this); wm.setImageResource(R.drawable.ic_wolf);
+        wm.setColorFilter(Ds.primary(), android.graphics.PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(dp(32), dp(32)); wl.setMarginEnd(dp(10));
+        hrow.addView(wm, wl);
+        TextView h = tv("تحميل فيديو", 24, Ds.primary());
+        h.setTypeface(Ds.bold);
+        hrow.addView(h);
+        col.addView(hrow);
+        col.addView(tv("الصق رابط الفيديو أو شاركه مع كومانجو، واختار الجودة أو صوت فقط.", 14, Ds.muted()));
+        link = new EditText(this); link.setTypeface(Ds.reg);
         link.setHint("رابط الفيديو"); link.setSingleLine(true); link.setTextColor(fg); link.setHintTextColor(0xFF888888);
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         link.setTextDirection(View.TEXT_DIRECTION_LTR); link.setPadding(dp(16), 0, dp(16), 0);
         GradientDrawable g = new GradientDrawable(); g.setColor(field); g.setCornerRadius(dp(24)); link.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48)); lp.topMargin = dp(16);
         col.addView(link, lp);
+        link.addTextChangedListener(new android.text.TextWatcher() {
+            public void afterTextChanged(android.text.Editable e) {
+                String now = extractUrl(e == null ? "" : e.toString());
+                if (info != null && (now == null || !now.equals(analyzedUrl))) resetAnalysis();
+            }
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+        });
         analyzeBtn = btn("عرض الجودات", true);
         analyzeBtn.setOnClickListener(v -> analyze());
         col.addView(analyzeBtn);
@@ -151,14 +168,14 @@ public class DownloaderActivity extends Activity {
         col.addView(results);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000); bar.setVisibility(View.GONE);
-        bar.getProgressDrawable().setColorFilter(0xFFFF8F00, android.graphics.PorterDuff.Mode.SRC_IN);
+        bar.getProgressDrawable().setColorFilter(Ds.primary(), android.graphics.PorterDuff.Mode.SRC_IN);
         col.addView(bar, new LinearLayout.LayoutParams(-1, dp(6)));
         dlBtn = btn("تحميل", true); dlBtn.setVisibility(View.GONE); dlBtn.setOnClickListener(v -> download());
         col.addView(dlBtn);
         cancelBtn = btn("إلغاء", false); cancelBtn.setVisibility(View.GONE);
         cancelBtn.setOnClickListener(v -> DownloadService.cancel());
         col.addView(cancelBtn);
-        TextView note = tv("حمّل المحتوى المسموح لك بتحميله فقط. بعض المنصات تمنع التحميل في شروطها، والمسؤولية على المستخدم.", 12, 0xFF8A8A8A);
+        TextView note = tv("حمّل المحتوى المسموح لك بتحميله فقط. بعض المنصات تمنع التحميل في شروطها، والمسؤولية على المستخدم.", 12, Ds.muted());
         note.setPadding(0, dp(24), 0, 0);
         col.addView(note);
         sv.addView(col);
@@ -167,32 +184,78 @@ public class DownloaderActivity extends Activity {
 
     void setStatus(final String s) { UI.post(() -> status.setText(s)); }
 
+    /** The link no longer matches what was analysed: drop the stale formats and the download button. */
+    void resetAnalysis() {
+        info = null; choice = null; analyzedUrl = null;
+        if (results != null) results.removeAllViews();
+        if (dlBtn != null) dlBtn.setVisibility(View.GONE);
+        setStatus("الرابط اتغير. اضغط «عرض الجودات» تاني علشان تختار الجودة.");
+    }
+
     void analyze() {
         if (busy) return;
         final String url = extractUrl(link.getText().toString());
         if (url == null) { setStatus("اكتب رابط صحيح يبدأ بـ http"); return; }
         if (engineFailed) { setStatus("تعذر تشغيل محرك التحميل: " + engineError); return; }
-        busy = true; info = null; choice = null;
+        busy = true; info = null; choice = null; analyzedUrl = null;
         results.removeAllViews(); dlBtn.setVisibility(View.GONE);
         setStatus("جاري تحليل الرابط...");
         new Thread(() -> {
+            String last = null;
             try {
                 long end = System.currentTimeMillis() + 60000;
                 while (!engineReady && !engineFailed && System.currentTimeMillis() < end) Thread.sleep(200);
                 if (!engineReady) throw new RuntimeException("المحرك لسه بيجهز، جرب بعد ثواني");
-                YoutubeDLRequest r = new YoutubeDLRequest(url);
-                r.addOption("--no-playlist");
-                VideoInfo vi = YoutubeDL.getInstance().getInfo(r);
-                info = vi;
+                VideoInfo vi = null;
+                boolean yt = url.contains("youtube.com") || url.contains("youtu.be");
+                String[] clients = yt ? YT_CLIENTS : new String[]{""};
+                for (int i = 0; i < clients.length; i++) {
+                    try {
+                        YoutubeDLRequest r = new YoutubeDLRequest(url);
+                        r.addOption("--no-playlist");
+                        if (!clients[i].isEmpty()) {
+                            r.addOption("--extractor-args", "youtube:player_client=" + clients[i]);
+                            setStatus("يوتيوب رفض المحاولة الأولى، بنجرب طريقة تانية...");
+                        }
+                        vi = YoutubeDL.getInstance().getInfo(r);
+                        break;
+                    } catch (Throwable e) {
+                        last = String.valueOf(e.getMessage());
+                        if (!isBlocked(last)) break;
+                        if (i == clients.length - 1) throw e;
+                    }
+                }
+                if (vi == null) throw new RuntimeException(last == null ? "تحليل فاشل" : last);
+                info = vi; analyzedUrl = url;
                 Bitmap th = fetchThumb(vi.getThumbnail());
-                UI.post(() -> showInfo(vi, th));
+                final VideoInfo fvi = vi;
+                UI.post(() -> showInfo(fvi, th));
             } catch (Throwable e) {
                 String m = String.valueOf(e.getMessage());
+                if (isBlocked(m)) { setStatus(BLOCKED_HELP); return; }
                 if (m.length() > 300) m = m.substring(0, 300);
                 setStatus("تعذر تحليل الرابط. المنصة ممكن تكون غيرت حاجة أو الفيديو خاص أو محمي.\n" + m);
             } finally { busy = false; }
         }).start();
     }
+
+    /** yt-dlp player clients tried in order: no override first, then the mobile clients that skip the web bot check. */
+    static final String[] YT_CLIENTS = {"", "android", "ios", "tv", "mweb"};
+
+    static boolean isBlocked(String msg) {
+        if (msg == null) return false;
+        String m = msg.toLowerCase(Locale.US);
+        return m.contains("sign in to confirm") || m.contains("not a bot") || m.contains("confirm you") || m.contains("cookies");
+    }
+
+    static final String BLOCKED_HELP =
+        "يوتيوب رفض التحميل من الشبكة الحالية وطلب تأكيد إنك مش روبوت.\n\n"
+        + "جرّب بالترتيب:\n"
+        + "١. شغّل التحميل على بيانات الموبايل بدل الواي فاي (أهم خطوة).\n"
+        + "٢. اقفل أي VPN أو بروكسي شغال.\n"
+        + "٣. افتح الفيديو في تاب عادي في كومانجو، وبعدين شارك رابطه مع كومانجو من زر المشاركة.\n"
+        + "٤. استنى دقايق وجرب تاني، الحظر ده مؤقت.\n\n"
+        + "النسخة دي مش بتستخدم حساب جوجل ولا كوكيز، فمفيش حل تاني من داخل التطبيق.";
 
     Bitmap fetchThumb(String u) {
         if (u == null || !u.startsWith("http")) return null;
@@ -212,10 +275,10 @@ public class DownloaderActivity extends Activity {
             ImageView iv = new ImageView(this); iv.setImageBitmap(th); iv.setAdjustViewBounds(true);
             results.addView(iv, new LinearLayout.LayoutParams(-1, -2));
         }
-        TextView t = tv(vi.getTitle() == null ? "" : vi.getTitle(), 17, fg); t.setTypeface(null, android.graphics.Typeface.BOLD);
+        TextView t = tv(vi.getTitle() == null ? "" : vi.getTitle(), 17, fg); t.setTypeface(Ds.bold);
         t.setPadding(0, dp(10), 0, dp(2)); results.addView(t);
         String sub = (vi.getUploader() == null ? "" : vi.getUploader()) + (vi.getDuration() > 0 ? " • " + fmtDur(vi.getDuration()) : "");
-        results.addView(tv(sub, 13, 0xFF8A8A8A));
+        results.addView(tv(sub, 13, Ds.muted()));
         // video heights
         TreeMap<Integer, Long> heights = new TreeMap<>(Collections.reverseOrder());
         ArrayList<VideoFormat> fs = vi.getFormats();
@@ -227,15 +290,15 @@ public class DownloaderActivity extends Activity {
                 if (old == null || sz > old) heights.put(f.getHeight(), sz);
             }
         }
-        TextView vh = tv("فيديو", 15, 0xFFFF8F00); vh.setPadding(0, dp(14), 0, dp(4)); results.addView(vh);
+        TextView vh = tv("فيديو", 15, Ds.primary()); vh.setPadding(0, dp(14), 0, dp(4)); results.addView(vh);
         final List<View> rows = new ArrayList<>(); final List<String> keys = new ArrayList<>();
         for (Map.Entry<Integer, Long> e : heights.entrySet()) addChoice("v:" + e.getKey(), e.getKey() + "p" + size(e.getValue()), rows, keys);
         if (heights.isEmpty()) addChoice("v:0", "أفضل جودة متاحة", rows, keys);
-        TextView ah = tv("صوت فقط", 15, 0xFFFF8F00); ah.setPadding(0, dp(14), 0, dp(4)); results.addView(ah);
+        TextView ah = tv("صوت فقط", 15, Ds.primary()); ah.setPadding(0, dp(14), 0, dp(4)); results.addView(ah);
         addChoice("mp3", "MP3 (أعلى جودة)", rows, keys);
         addChoice("m4a", "M4A (الصوت الأصلي)", rows, keys);
-        // default: first video quality
-        pick(keys.get(0), rows, keys);
+        // default: whatever was picked last time if it is still on offer, else the top video quality
+        pick(preferred(keys, prefs().getString("dl_quality", "")), rows, keys);
         dlBtn.setVisibility(View.VISIBLE);
     }
 
@@ -257,9 +320,10 @@ public class DownloaderActivity extends Activity {
         for (int i = 0; i < rows.size(); i++) {
             TextView r = (TextView) rows.get(i);
             boolean on = keys.get(i).equals(key);
+            if (on && r.getTag() != null) choiceLabel = String.valueOf(r.getTag());
             r.setText((on ? "●  " : "○  ") + r.getTag());
             GradientDrawable g = new GradientDrawable(); g.setColor(field); g.setCornerRadius(dp(14));
-            if (on) g.setStroke(dp(2), 0xFFFF8F00);
+            if (on) g.setStroke(dp(2), Ds.primary());
             r.setBackground(g);
         }
     }
@@ -270,6 +334,7 @@ public class DownloaderActivity extends Activity {
     };
 
     void showRunning(boolean on) {
+        if (cancelBtn == null) return;
         cancelBtn.setVisibility(on ? View.VISIBLE : View.GONE);
         dlBtn.setVisibility(!on && info != null ? View.VISIBLE : View.GONE);
         analyzeBtn.setEnabled(!on);
@@ -283,9 +348,49 @@ public class DownloaderActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); if (DownloadService.listener == dlListener) DownloadService.listener = null; }
 
+    /** The quality to preselect: the one saved from a past download when it is still offered, else the first. */
+    static String preferred(List<String> keys, String saved) {
+        if (keys == null || keys.isEmpty()) return "";
+        if (saved != null && !saved.isEmpty() && keys.contains(saved)) return saved;
+        return keys.get(0);
+    }
+
+    android.content.SharedPreferences prefs() { return getSharedPreferences("mb", MODE_PRIVATE); }
+
+    /** True when the connection in use is metered (mobile data), where a video download can cost real money. */
+    boolean onMobileData() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected() && cm.isActiveNetworkMetered();
+        } catch (Throwable t) { return false; }
+    }
+
     void download() {
         if (choice == null || info == null || DownloadService.running) return;
         final String url = extractUrl(link.getText().toString());
+        if (url == null || analyzedUrl == null || !url.equals(analyzedUrl)) { resetAnalysis(); return; }
+        prefs().edit().putString("dl_quality", choice).apply();
+        if (onMobileData()) { askMobileData(url); return; }
+        start(url);
+    }
+
+    /** Mobile data costs money here, and the app has a wifi-only switch: say what will be used before spending it. */
+    void askMobileData(final String url) {
+        boolean wifiOnly = prefs().getBoolean("wifionly", false);
+        String what = choiceLabel.isEmpty() ? "الفيديو" : choiceLabel;
+        String msg = "هتنزّل " + what + " على بيانات الموبايل."
+            + (wifiOnly ? "\nإعداد \"التحميل على الواي فاي فقط\" مفعّل في الإعدادات." : "")
+            + "\nكمّل على مسؤوليتك، أو استنى لما توصل واي فاي.";
+        new Dlg(this)
+            .setTitle(wifiOnly ? "الواي فاي فقط مفعّل" : "تحميل على بيانات الموبايل؟")
+            .setMessage(msg)
+            .setPositiveButton("تحميل بردو", (d, w) -> start(url))
+            .setNegativeButton("إلغاء", null)
+            .show();
+    }
+
+    void start(String url) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
         Intent i = new Intent(this, DownloadService.class).putExtra("url", url).putExtra("choice", choice);

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Incognito wolf: same flat head with a mask band across the eyes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+      android:pathData="M16,4 L38,26 L54,38 L70,26 L92,4 L88,48 L72,64 L60,80 L58,90 L50,90 L48,80 L36,64 L20,48 Z M27,43 L49,43 L49,56 L27,56 Z M59,43 L81,43 L81,56 L59,56 Z"/>
+</vector>

@@ -1,0 +1,15 @@
+{
+  "id": "com.comango.reader",
+  "name": "Reader Mode",
+  "name_ar": "وضع القراءة",
+  "version": "1.0.0",
+  "description": "يعرض المقال في صفحة نظيفة بخط مريح وبدون إعلانات أو قوائم. يظهر زر عائم على صفحات المقالات فقط.",
+  "author": "Comango",
+  "matches": ["<all_urls>"],
+  "run_at": "document_end",
+  "js": ["scripts/reader.js"],
+  "settings": [
+    {"key": "theme", "type": "select", "label": "المظهر", "options": ["auto", "light", "sepia", "dark"], "default": "auto"},
+    {"key": "size", "type": "select", "label": "حجم الخط", "options": ["16", "18", "20", "22", "26"], "default": "20"}
+  ]
+}

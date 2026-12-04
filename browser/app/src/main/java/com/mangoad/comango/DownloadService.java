@@ -43,14 +43,14 @@ public class DownloadService extends Service {
 
     Notification build(String text, int per1000, boolean ongoing) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("كومانجو").setContentText(text).setOngoing(ongoing);
+        b.setSmallIcon(R.drawable.ic_wolf_notify).setContentTitle("كومانجو").setContentText(text).setOngoing(ongoing);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, DownloaderActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         b.setContentIntent(open);
         if (ongoing) {
             b.setProgress(1000, per1000, per1000 <= 0);
             PendingIntent c = PendingIntent.getService(this, 1, new Intent(this, DownloadService.class).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE);
             b.addAction(new Notification.Action.Builder(null, "إلغاء", c).build());
-        } else b.setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true);
+        } else b.setSmallIcon(R.drawable.ic_wolf_notify).setAutoCancel(true);
         return b.build();
     }
 
