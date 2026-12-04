@@ -32,6 +32,18 @@ public class VisualTest {
   static float DENS = 2f;
   static String PREFIX = "";
 
+  static android.widget.ScrollView scrollIn(android.view.View v) {
+    if (v instanceof android.widget.ScrollView) return (android.widget.ScrollView) v;
+    if (v instanceof android.view.ViewGroup) {
+      android.view.ViewGroup g = (android.view.ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        android.widget.ScrollView s = scrollIn(g.getChildAt(i));
+        if (s != null) return s;
+      }
+    }
+    return null;
+  }
+
   static void settle(int ms) {
     for (int i = 0; i < ms / 100; i++) {
       ShadowLooper.idleMainLooper();
@@ -137,6 +149,14 @@ public class VisualTest {
     ActivityController<MainActivity> hc = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible();
     settle(500);
     shot(hc.get().getWindow().getDecorView(), "home-light");
+    android.widget.ScrollView scv0 = scrollIn(hc.get().getWindow().getDecorView());
+    if (scv0 != null) {
+      scv0.scrollTo(0, 100000);
+      settle(250);
+      shot(hc.get().getWindow().getDecorView(), "home-bottom");
+      scv0.scrollTo(0, 0);
+      settle(120);
+    }
     hc.pause().stop().destroy();
 
     Theme.setMode(RuntimeEnvironment.getApplication(), 2);

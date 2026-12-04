@@ -62,6 +62,20 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     if (in == null || !in.getBooleanExtra("preview", false)) load(null);
   }
 
+  @Override protected void onNewIntent(Intent in) {
+    super.onNewIntent(in);
+    setIntent(in);
+    if (in == null) return;
+    Uri u = in.getData();
+    if (u == null && in.getParcelableExtra(Intent.EXTRA_STREAM) instanceof Uri) u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+    if (u == null) return;
+    uriStr = u.toString();
+    name = Files.name(this, u);
+    pdf = null;
+    titleView.setText(name == null ? "ملف PDF" : name);
+    load(null);
+  }
+
   private void build() {
     root = frame();
     scroll = new PdfScroll(this);

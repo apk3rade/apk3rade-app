@@ -147,11 +147,43 @@ public class MainActivity extends BaseActivity {
     content.addView(Ui.gap(this, 22));
 
     if (!Gold.unlocked()) content.addView(goldCard());
+    content.addView(Ui.gap(this, 12));
+    content.addView(storeBanner());
 
     TextView foot = Ui.caption(this, "Mango PDF · " + BuildConfig.VERSION_NAME + " · من مانجو اد");
     foot.setGravity(Gravity.CENTER);
     foot.setPadding(0, Theme.dp(this, 22), 0, Theme.dp(this, 8));
     content.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  /** Our own banner for the store: drawn in the app, no ad network, nothing fetched from outside. */
+  private View storeBanner() {
+    LinearLayout c = Ui.row(this);
+    c.setPadding(Theme.dp(this, 14), Theme.dp(this, 12), Theme.dp(this, 14), Theme.dp(this, 12));
+    c.setBackground(Ui.bg(this, Theme.goldBg, 16, 0));
+    ImageView mark = new ImageView(this);
+    mark.setImageResource(R.mipmap.ic_launcher);
+    c.addView(mark, new LinearLayout.LayoutParams(Theme.dp(this, 42), Theme.dp(this, 42)));
+    LinearLayout col = Ui.col(this);
+    col.setPadding(0, 0, Theme.dp(this, 12), 0);
+    TextView t = Ui.tv(this, "متجر مانجو اد", 14.5f, Theme.text, 700);
+    t.setSingleLine(true);
+    col.addView(t);
+    TextView s = Ui.tv(this, "كل تطبيقاتنا على المتجر، ومنها Mango PDF", 12, Theme.muted, 400, 17);
+    s.setMaxLines(2);
+    col.addView(s);
+    TextView credit = Ui.tv(this, "Built by Ebek Arabi · Mango Ad", 11, Theme.gold, 600, 16);
+    credit.setTextDirection(View.TEXT_DIRECTION_LTR);
+    col.addView(credit);
+    c.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+    c.addView(Ui.icon(this, R.drawable.ic_chevron_right, Theme.gold, 20));
+    c.setOnClickListener(v -> {
+      try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Gold.STORE))); }
+      catch (Throwable t2) { Ui.toast(this, Gold.STORE); }
+    });
+    Ui.press(c);
+    Ui.ripple(c, Theme.goldBg);
+    return c;
   }
 
   private View toolsGrid() {
@@ -325,7 +357,10 @@ public class MainActivity extends BaseActivity {
     c.addView(Ui.body(this, "Mango PDF قارئ ومحرر ملفات PDF عربي، يعمل بدون إنترنت. لا يرفع ملفاتك إلى أي مكان: كل القراءة والتعديل على جهازك."));
     c.addView(Ui.gap(this, 8));
     c.addView(Ui.caption(this, "الإصدار " + BuildConfig.VERSION_NAME + (Gold.unlocked() ? " · النسخة الذهبية" : " · النسخة المجانية")));
-    c.addView(Ui.caption(this, "من مانجو اد · " + Gold.STORE));
+    TextView credit = Ui.tv(this, "Built by Ebek Arabi · Mango Ad", 12.5f, Theme.muted, 600, 18);
+    credit.setTextDirection(View.TEXT_DIRECTION_LTR);
+    c.addView(credit);
+    c.addView(Ui.caption(this, Gold.STORE));
     Ui.sheet(this, "عن التطبيق", c).show();
   }
 
