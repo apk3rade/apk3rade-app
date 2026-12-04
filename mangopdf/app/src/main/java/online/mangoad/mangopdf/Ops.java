@@ -28,6 +28,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationText;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
@@ -35,6 +36,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDCheckBox;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDChoice;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDField;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDRadioButton;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDVariableText;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -338,39 +340,39 @@ public final class Ops {
   }
 
   public static void insertBlank(File in, File out, int at, String size) throws IOException {
-    try (PDDocument d = Doc.open(in, null)) {
-      int n = d.getNumberOfPages();
-      PDPage p = new PDPage(size(size));
+    try (PDDocument src = Doc.open(in, null); PDDocument d = new PDDocument()) {
+      int n = src.getNumberOfPages();
       int i = Math.max(0, Math.min(n, at));
-      if (i >= n) d.addPage(p);
-      else d.getPages().insertBefore(p, d.getPage(i));
+      for (int k = 0; k < n; k++) {
+        if (k == i) d.addPage(new PDPage(size(size)));
+        d.importPage(src.getPage(k));
+      }
+      if (i >= n) d.addPage(new PDPage(size(size)));
       d.save(out);
     }
   }
 
   public static void insertFrom(File in, File other, File out, int at) throws IOException {
-    try (PDDocument d = Doc.open(in, null); PDDocument o = Doc.open(other, null)) {
-      int n = d.getNumberOfPages();
+    try (PDDocument a = Doc.open(in, null); PDDocument b = Doc.open(other, null); PDDocument d = new PDDocument()) {
+      int n = a.getNumberOfPages();
       int i = Math.max(0, Math.min(n, at));
-      for (int k = 0; k < o.getNumberOfPages(); k++) {
-        PDPage p = d.importPage(o.getPage(k));
-        if (i + k >= n) d.addPage(p);
-        else d.getPages().insertBefore(p, d.getPage(i + k));
+      int m = b.getNumberOfPages();
+      for (int k = 0; k < n; k++) {
+        if (k == i) for (int j = 0; j < m; j++) d.importPage(b.getPage(j));
+        d.importPage(a.getPage(k));
       }
+      if (i >= n) for (int j = 0; j < m; j++) d.importPage(b.getPage(j));
       d.save(out);
     }
   }
 
   public static void replacePage(File in, File other, int otherPage, File out, int at) throws IOException {
-    try (PDDocument d = Doc.open(in, null); PDDocument o = Doc.open(other, null)) {
-      int n = d.getNumberOfPages();
+    try (PDDocument a = Doc.open(in, null); PDDocument b = Doc.open(other, null); PDDocument d = new PDDocument()) {
+      int n = a.getNumberOfPages();
       if (n == 0) throw new IOException("الملف الأول بلا صفحات");
       int i = Math.max(0, Math.min(n - 1, at));
-      int k = Math.max(0, Math.min(o.getNumberOfPages() - 1, otherPage));
-      d.getPages().remove(i);
-      PDPage p = d.importPage(o.getPage(k));
-      if (i >= d.getNumberOfPages()) d.addPage(p);
-      else d.getPages().insertBefore(p, d.getPage(i));
+      int k = Math.max(0, Math.min(b.getNumberOfPages() - 1, otherPage));
+      for (int p = 0; p < n; p++) d.importPage(p == i ? b.getPage(k) : a.getPage(p));
       d.save(out);
     }
   }
@@ -380,11 +382,9 @@ public final class Ops {
       int n = src.getNumberOfPages();
       int at = Math.max(0, Math.min(n - 1, page));
       int k = Math.max(1, Math.min(50, times));
-      for (int i = 0; i < n; i++) d.importPage(src.getPage(i));
-      for (int t = 0; t < k; t++) {
-        PDPage p = d.importPage(src.getPage(at));
-        if (at + t + 1 >= d.getNumberOfPages()) d.addPage(p);
-        else d.getPages().insertBefore(p, d.getPage(at + t + 1));
+      for (int i = 0; i < n; i++) {
+        d.importPage(src.getPage(i));            // importPage already adds the page
+        if (i == at) for (int t = 0; t < k; t++) d.importPage(src.getPage(at));
       }
       d.save(out);
     }
@@ -496,35 +496,27 @@ public final class Ops {
   public static void splitBySize(File in, File zip, long maxBytes) throws IOException {
     int n = Doc.meta(in, null).pages;
     long cap = Math.max(50 * 1024, maxBytes);
+    File dir = zip.getParentFile();
     try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip))) {
-      int i = 0, part = 1;
-      while (i < n) {
-        List<Integer> cur = new ArrayList<>();
-        File tmp = null;
-        while (i < n) {
-          cur.add(i);
-          i++;
-          int[] order = new int[cur.size()];
-          for (int k = 0; k < order.length; k++) order[k] = cur.get(k);
-          File test = new File(zip.getParentFile(), "sz-" + part + ".pdf");
+      int start = 0, part = 1;
+      while (start < n) {
+        int end = start;
+        File best = null;
+        while (end < n) {
+          int[] order = new int[end - start + 1];
+          for (int k = 0; k < order.length; k++) order[k] = start + k;
+          File test = new File(dir, "szp-" + part + "-" + (end + 1) + ".pdf");
           Doc.keep(in, test, order, new int[order.length], null);
-          if (tmp != null) tmp.delete();
-          tmp = test;
-          if (tmp.length() > cap && cur.size() > 1) {
-            cur.remove(cur.size() - 1);
-            i--;
-            tmp.delete();
-            int[] keep = new int[cur.size()];
-            for (int k = 0; k < keep.length; k++) keep[k] = cur.get(k);
-            tmp = new File(zip.getParentFile(), "sz-" + part + ".pdf");
-            Doc.keep(in, tmp, keep, new int[keep.length], null);
-            break;
-          }
+          if (test.length() > cap && end > start) { test.delete(); break; }
+          if (best != null) best.delete();
+          best = test;
+          end++;
+          if (best.length() > cap) break;
         }
-        if (tmp != null && tmp.exists()) {
-          addToZip(z, tmp, "Mango-" + part + ".pdf");
-          tmp.delete();
-        }
+        if (best == null) break;
+        addToZip(z, best, "Mango-" + part + ".pdf");
+        best.delete();
+        start = end;
         part++;
       }
     }
@@ -845,37 +837,152 @@ public final class Ops {
     return out;
   }
 
-  public static int fillForm(File in, File out, Map<String, String> vals, boolean flatten) throws IOException {
+  static boolean arabicText(String s) {
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F)
+          || (c >= 0xFB50 && c <= 0xFEFF) || c >= 0x0600 && c <= 0x08FF) return true;
+    }
+    return false;
+  }
+
+  static PDField findField(PDAcroForm form, String key) {
+    PDField f = form.getField(key);
+    if (f != null) return f;
+    String want = key.trim();
+    for (java.util.Iterator<PDField> it = form.getFieldIterator(); it.hasNext(); ) {
+      PDField g = it.next();
+      String n = g.getFullyQualifiedName();
+      if (n == null) continue;
+      if (n.equalsIgnoreCase(want) || n.endsWith("." + want) || n.equalsIgnoreCase(want.replace(' ', '_'))) return g;
+    }
+    return null;
+  }
+
+  static void setFieldValue(PDField f, String v) throws IOException {
+    if (f instanceof PDCheckBox) {
+      String t = v.trim();
+      if (t.equals("1") || t.equalsIgnoreCase("true") || t.equals("نعم") || t.equalsIgnoreCase("yes")
+          || t.equals("✓") || t.equalsIgnoreCase("on")) ((PDCheckBox) f).check();
+      else ((PDCheckBox) f).unCheck();
+    } else if (f instanceof PDRadioButton) {
+      ((PDRadioButton) f).setValue(v);
+    } else if (f instanceof PDChoice) {
+      ((PDChoice) f).setValue(v);
+    } else {
+      f.setValue(v);
+    }
+  }
+
+  /**
+   * Writes a value into a field that the base-14 fonts cannot encode (Arabic, emoji): the text is
+   * painted into the widget rectangle as an image and the widget is retired, so the page keeps the
+   * value even in viewers that never regenerate appearances.
+   */
+  static boolean paintFieldText(Context c, PDDocument d, PDAcroForm form, PDField f, String v) throws IOException {
+    if (v == null) return false;
+    boolean kept = false;
+    try {                                   // keep the text in the field so it can still be copied out
+      f.getCOSObject().setString(COSName.V, v);
+      kept = v.equals(f.getValueAsString());
+    } catch (Throwable t) { }
+    if (c == null || v.trim().isEmpty()) return kept;
+    boolean any = false;
+    for (PDAnnotationWidget w : f.getWidgets()) {
+      PDRectangle r = w.getRectangle();
+      if (r == null || r.getWidth() < 4 || r.getHeight() < 4) continue;
+      PDPage host = null;
+      for (int i = 0; i < d.getNumberOfPages() && host == null; i++) {
+        try {
+          for (PDAnnotation a : d.getPage(i).getAnnotations()) {
+            if (a.getCOSObject() == w.getCOSObject()) { host = d.getPage(i); break; }
+          }
+        } catch (IOException e) { }
+      }
+      if (host == null) continue;
+      int px = Math.max(24, Math.round(r.getHeight() * 3f));
+      Bitmap b = Doc.textImage(c, v, px, Color.BLACK, 600);
+      PDImageXObject xo = LosslessFactory.createFromImage(d, b);
+      float maxW = r.getWidth() - 4, maxH = r.getHeight() * 0.8f;
+      float scale = Math.min(maxH / b.getHeight(), maxW / (float) b.getWidth());
+      float iw = b.getWidth() * scale, ih = b.getHeight() * scale;
+      float x = r.getLowerLeftX() + 2 + (maxW - iw) / 2f;
+      float y = r.getLowerLeftY() + (r.getHeight() - ih) / 2f;
+      try (PDPageContentStream cs = new PDPageContentStream(d, host, PDPageContentStream.AppendMode.APPEND, true, true)) {
+        cs.drawImage(xo, x, y, iw, ih);
+      } catch (IOException e) {
+        continue;
+      }
+      any = true;
+    }
+    if (!any) return false;
+    for (PDAnnotationWidget w : f.getWidgets()) {
+      for (int i = 0; i < d.getNumberOfPages(); i++) {
+        try {
+          java.util.List<PDAnnotation> ann = d.getPage(i).getAnnotations();
+          for (int j = ann.size() - 1; j >= 0; j--) {
+            if (ann.get(j).getCOSObject() == w.getCOSObject()) ann.remove(j);
+          }
+        } catch (IOException e) { }
+      }
+    }
+    return true;
+  }
+
+  public static int fillForm(Context c, File in, File out, Map<String, String> vals, boolean flatten) throws IOException {
     int filled = 0;
     try (PDDocument d = Doc.open(in, null)) {
       PDAcroForm form = d.getDocumentCatalog().getAcroForm();
       if (form == null) throw new IOException("لا يوجد نموذج في هذا الملف");
+      PDResources res = form.getDefaultResources();
+      if (res == null) { res = new PDResources(); form.setDefaultResources(res); }
+      try { res.put(COSName.getPDFName("Helv"), com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA); } catch (Throwable t) { }
+      if (form.getDefaultAppearance() == null || form.getDefaultAppearance().trim().isEmpty()) {
+        form.setDefaultAppearance("/Helv 12 Tf 0 g");
+      }
       for (Map.Entry<String, String> e : vals.entrySet()) {
-        PDField f = form.getField(e.getKey());
+        PDField f = findField(form, e.getKey());
         if (f == null) continue;
         String v = e.getValue() == null ? "" : e.getValue();
-        try {
-          if (f instanceof PDCheckBox) {
-            String s = v.trim();
-            if (s.equals("1") || s.equalsIgnoreCase("true") || s.equals("نعم") || s.equalsIgnoreCase("yes")) ((PDCheckBox) f).check();
-            else ((PDCheckBox) f).unCheck();
-          } else if (f instanceof PDRadioButton) {
-            ((PDRadioButton) f).setValue(v);
-          } else if (f instanceof PDChoice) {
-            ((PDChoice) f).setValue(v);
-          } else {
-            f.setValue(v);
+        boolean ok = false;
+        if (!arabicText(v)) {
+          try {
+            if (f instanceof PDVariableText && (((PDVariableText) f).getDefaultAppearance() == null
+                || ((PDVariableText) f).getDefaultAppearance().trim().isEmpty())) {
+              ((PDVariableText) f).setDefaultAppearance("/Helv 12 Tf 0 g");
+            }
+            setFieldValue(f, v);
+            ok = true;
+          } catch (Throwable t) {
+            ok = false;
           }
-          filled++;
-        } catch (Throwable t) {
-          // one awkward field must not lose the rest
         }
+        if (!ok) {
+          try { ok = paintFieldText(c, d, form, f, v); } catch (Throwable t) { ok = false; }
+        }
+        if (ok) filled++;
       }
       try { form.refreshAppearances(); } catch (Throwable t) { }
-      if (flatten) form.flatten();
+      if (flatten) {
+        try { form.flatten(); } catch (Throwable t) { }
+        try {
+          if (!form.getFields().isEmpty()) {   // fields painted as images have no widget to flatten
+            com.tom_roush.pdfbox.cos.COSBase fb = form.getCOSObject().getDictionaryObject(COSName.FIELDS);
+            if (fb instanceof com.tom_roush.pdfbox.cos.COSArray) {
+              com.tom_roush.pdfbox.cos.COSArray arr = (com.tom_roush.pdfbox.cos.COSArray) fb;
+              while (arr.size() > 0) arr.remove(0);
+            }
+          }
+          if (form.getFields().isEmpty()) d.getDocumentCatalog().setAcroForm(null);
+        } catch (Throwable t) { }
+      }
       d.save(out);
     }
     return filled;
+  }
+
+  public static int fillForm(File in, File out, Map<String, String> vals, boolean flatten) throws IOException {
+    return fillForm(null, in, out, vals, flatten);
   }
 
   public static void flatten(File in, File out) throws IOException {

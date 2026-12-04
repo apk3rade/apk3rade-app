@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.graphics.Bitmap;
 
+import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
@@ -83,6 +84,7 @@ public class FeatTest {
       PDAcroForm form = new PDAcroForm(d);
       d.getDocumentCatalog().setAcroForm(form);
       PDResources res = new PDResources();
+      res.put(COSName.getPDFName("Helv"), com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA);
       form.setDefaultResources(res);
       form.setDefaultAppearance("/Helv 0 Tf 0 g");
       PDTextField tf = new PDTextField(form);
@@ -251,7 +253,7 @@ public class FeatTest {
 
     File inserted = out("inserted.pdf");
     Ops.insertFrom(sample, second, inserted, 1);
-    System.out.println("DBG insertFrom pages=" + Doc.meta(inserted, null).pages + " second=" + Doc.meta(second, null).pages);
+    System.out.println("DBG insertFrom pages=" + Doc.meta(inserted, null).pages + " second=" + Doc.meta(second, null).pages + " sample=" + Doc.meta(sample, null).pages);
     assertEquals(7, Doc.meta(inserted, null).pages);
 
     File replaced = out("replaced.pdf");
@@ -300,6 +302,7 @@ public class FeatTest {
 
     File zip = out("by-size.zip");
     Ops.splitBySize(sample, zip, 60 * 1024);
+    System.out.println("DBG split zip entries=" + zipEntries(zip) + " sample=" + sample.length());
     assertTrue(zipEntries(zip) >= 2);
   }
 
@@ -384,7 +387,19 @@ public class FeatTest {
     }
   }
 
+  @Test public void paintsArabicIntoAFormAndFlattens() throws Exception {
+    android.content.Context ctx = RuntimeEnvironment.getApplication();
+    Map<String, String> vals = new HashMap<>();
+    vals.put("fullname", "مصطفى مجدي");
+    File filled = out("filled-ar.pdf");
+    assertEquals(1, Ops.fillForm(ctx, formPdf, filled, vals, true));
+    try (PDDocument d = Doc.open(filled, null)) {
+      assertTrue("flattened file still has fields", d.getDocumentCatalog().getAcroForm() == null);
+    }
+  }
+
   @Test public void fillsAndFlattensForms() throws Exception {
+    System.out.println("DBG formFields=" + Ops.formFields(formPdf) + " size=" + formPdf.length());
     assertEquals(1, Ops.formFields(formPdf).size());
     Map<String, String> vals = new HashMap<>();
     vals.put("fullname", "مصطفى");

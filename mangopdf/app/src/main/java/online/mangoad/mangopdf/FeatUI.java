@@ -305,7 +305,7 @@ public final class FeatUI {
           if (vals.isEmpty()) { act.error("لم تكتب أي قيمة"); return; }
           final File tmp = Files.temp(act, nm);
           final boolean flat = vv.on("__flat");
-          run(act, "جارٍ التعبئة…", () -> Ops.fillForm(f, tmp, vals, flat), new BaseActivity.Done() {
+          run(act, "جارٍ التعبئة…", () -> Ops.fillForm(act, f, tmp, vals, flat), new BaseActivity.Done() {
             @Override public void ok(Object filled) {
               saveNote(act, tmp, nm, "-معبأ", "تمت تعبئة " + Arabic.num((Integer) filled) + " خانة");
             }

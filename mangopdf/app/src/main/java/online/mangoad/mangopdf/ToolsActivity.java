@@ -78,7 +78,9 @@ public class ToolsActivity extends BaseActivity {
     content.addView(Ui.gap(this, 16));
 
     if (filter != 2) {
-      content.addView(section("الأدوات المجانية", Feat.count(false) + Tool.all().size()));
+      int freeTools = 0;
+      for (Feat f : Feat.all()) if (!f.gold && f.kind == Feat.KIND_TOOL) freeTools++;
+      content.addView(section("الأدوات المجانية", Tool.all().size() + freeTools));
       for (Tool t : Tool.all()) content.addView(row(t.icon, t.name, t.desc, false, v -> startTool(t.id)));
       for (Feat f : Feat.all()) {
         if (f.gold || f.kind != Feat.KIND_TOOL) continue;

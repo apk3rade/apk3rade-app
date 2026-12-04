@@ -191,4 +191,47 @@ public class VisualTest {
     shot(oc.get().getWindow().getDecorView(), "organize-light");
     oc.pause().stop().destroy();
   }
+
+  /** The 1.1.0 screens: the fifty-feature catalogue, a couple of the new tool forms, and the Gold list. */
+  @Test public void newScreens() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")));
+    PREFIX = "v11";
+    RuntimeEnvironment.setQualifiers("w390dp-h844dp-xxhdpi");
+    DENS = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density;
+    W = Math.round(390 * DENS);
+    H = Math.round(844 * DENS);
+    new File("/tmp/vis").mkdirs();
+    File pdf = asset("sample.pdf", "/tmp/vis/sample.pdf");
+    String name = "تقرير الأداء السنوي.pdf";
+
+    Theme.setMode(RuntimeEnvironment.getApplication(), 1);
+    android.content.Intent ti = new android.content.Intent(RuntimeEnvironment.getApplication(), ToolsActivity.class);
+    ti.putExtra(ToolsActivity.EXTRA_FILE, pdf.getAbsolutePath());
+    ti.putExtra(ToolsActivity.EXTRA_NAME, name);
+    ActivityController<ToolsActivity> tc = Robolectric.buildActivity(ToolsActivity.class, ti).create().start().resume().visible();
+    settle(400);
+    shot(tc.get().getWindow().getDecorView(), "tools-catalogue");
+    tc.pause().stop().destroy();
+
+    android.content.Intent hi = new android.content.Intent(RuntimeEnvironment.getApplication(), MainActivity.class);
+    ActivityController<MainActivity> hc = Robolectric.buildActivity(MainActivity.class, hi).create().start().resume().visible();
+    settle(300);
+    FeatUI.open(hc.get(), Feat.by(Feat.NUP), pdf, name, 0);
+    settle(300);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "form-nup");
+    ShadowDialog.getLatestDialog().dismiss();
+    FeatUI.open(hc.get(), Feat.by(Feat.SPLIT_SIZE), pdf, name, 0);
+    settle(300);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "form-split-size");
+    ShadowDialog.getLatestDialog().dismiss();
+    FeatUI.open(hc.get(), Feat.by(Feat.HEADFOOT), pdf, name, 0);
+    settle(300);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "form-header-footer");
+    ShadowDialog.getLatestDialog().dismiss();
+    Gold.sheet(hc.get());
+    settle(200);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "gold-25");
+    ShadowDialog.getLatestDialog().dismiss();
+    hc.pause().stop().destroy();
+  }
 }
