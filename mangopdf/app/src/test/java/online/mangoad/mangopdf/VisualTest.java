@@ -28,7 +28,9 @@ import java.io.OutputStream;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34, application = App.class, qualifiers = "w390dp-h844dp-xhdpi")
 public class VisualTest {
-  static final int W = 780, H = 1688;
+  static int W = 780, H = 1688;
+  static float DENS = 2f;
+  static String PREFIX = "";
 
   static void settle(int ms) {
     for (int i = 0; i < ms / 100; i++) {
@@ -44,7 +46,7 @@ public class VisualTest {
     Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
     b.eraseColor(Theme.bg);
     v.draw(new Canvas(b));
-    File out = new File("/tmp/vis/" + name + ".png");
+    File out = new File("/tmp/vis/" + (PREFIX.isEmpty() ? "" : PREFIX + "-") + name + ".png");
     out.getParentFile().mkdirs();
     try (FileOutputStream f = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
     System.out.println("VIS " + out.getAbsolutePath() + " " + out.length());
@@ -63,25 +65,49 @@ public class VisualTest {
 
   /** A stand-in page image: the viewer's layout and drawing are what this checks, not PDF rasterising. */
   static Bitmap fakePage(String title, int n) {
-    Bitmap b = Bitmap.createBitmap(780, 1104, Bitmap.Config.ARGB_8888);
+    return pagePreview(title, n, 780, 1104);
+  }
+
+  /** A page image at an arbitrary width, drawn the way a real page of the sample document looks. */
+  static Bitmap pagePreview(String title, int n, int w, int h) {
+    float s = w / 780f;
+    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(b);
     c.drawColor(0xFFFFFFFF);
     android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     p.setColor(0xFFE1622B);
-    c.drawRect(60, 60, 720, 96, p);
+    c.drawRect(60 * s, 60 * s, 720 * s, 96 * s, p);
     p.setColor(0xFF1A1512);
     p.setTypeface(Theme.face(700));
-    p.setTextSize(38);
-    c.drawText(title, 60, 190, p);
+    p.setTextSize(38 * s);
+    c.drawText(title, 60 * s, 190 * s, p);
     p.setTypeface(Theme.face(400));
-    p.setTextSize(22);
+    p.setTextSize(22 * s);
     p.setColor(0xFF5A5148);
-    for (int i = 0; i < 14; i++) c.drawText("سطر تجريبي من نص الصفحة رقم " + n + " للتحقق من العرض", 60, 260 + i * 46, p);
+    for (int i = 0; i < 14; i++) c.drawText("سطر تجريبي من نص الصفحة رقم " + n + " للتحقق من العرض", 60 * s, (260 + i * 46) * s, p);
     return b;
+  }
+
+  /** Page thumbnails for every page, at the widths the home list and the organize grid ask for. */
+  static void seedThumbs(File pdf, String id, int pages) throws Exception {
+    int[] widths = {Math.round(38 * DENS), Math.round(96 * DENS)};
+    String[] titles = {"تقرير الأداء السنوي", "الفصل الأول", "الفصل الثاني", "الملاحق", "الجدول الزمني", "الخاتمة"};
+    for (int w : widths) {
+      for (int pg = 0; pg < pages; pg++) {
+        Bitmap b = pagePreview(titles[pg % titles.length], pg + 1, w, Math.round(w * 842f / 595f));
+        File out = new File(Files.thumbs(RuntimeEnvironment.getApplication()), id + "-" + pg + "-" + w + ".png");
+        try (FileOutputStream f = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
+      }
+    }
   }
 
   @Test public void screens() throws Exception {
     assumeTrue("true".equals(System.getProperty("vis")));
+    PREFIX = System.getProperty("vis.prefix", "");
+    RuntimeEnvironment.setQualifiers("w390dp-h844dp-xxhdpi");
+    DENS = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density;
+    W = Math.round(390 * DENS);
+    H = Math.round(844 * DENS);
     File dir = new File("/tmp/vis");
     dir.mkdirs();
     File pdf = asset("sample.pdf", "/tmp/vis/sample.pdf");
@@ -96,9 +122,10 @@ public class VisualTest {
     for (String u : new String[]{uri1, uri2}) {
       String id = Files.hash(u);
       Files.thumbs(RuntimeEnvironment.getApplication());
-      Files.copy(new File("/tmp/vis/thumb76.png"), new File(Files.thumbs(RuntimeEnvironment.getApplication()), id + "-0-76.png"));
-      Files.copy(new File("/tmp/vis/thumb96.png"), new File(Files.thumbs(RuntimeEnvironment.getApplication()), id + "-0-96.png"));
+      seedThumbs(u.equals(uri1) ? pdf : second, id, u.equals(uri1) ? 6 : 1);
     }
+    seedThumbs(pdf, Files.hash(pdf.getPath()), 6);
+    seedThumbs(second, Files.hash(second.getPath()), 1);
     Recents.Item a = new Recents.Item();
     a.uri = uri1; a.name = "تقرير الأداء السنوي.pdf"; a.pages = 6; a.size = pdf.length(); a.lastPage = 2;
     Recents.add(RuntimeEnvironment.getApplication(), a);
@@ -125,6 +152,16 @@ public class VisualTest {
     Tools.run(hd.get(), Tool.WATERMARK, pdf, "تقرير الأداء السنوي.pdf", 0);
     settle(300);
     shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "tool-watermark");
+    ShadowDialog.getLatestDialog().dismiss();
+
+    Tools.run(hd.get(), Tool.PROTECT, pdf, "تقرير الأداء السنوي.pdf", 0);
+    settle(300);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "tool-protect");
+    ShadowDialog.getLatestDialog().dismiss();
+
+    Tools.run(hd.get(), Tool.IMAGES, pdf, "تقرير الأداء السنوي.pdf", 0);
+    settle(300);
+    shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "tool-export-images");
     ShadowDialog.getLatestDialog().dismiss();
     hd.pause().stop().destroy();
 

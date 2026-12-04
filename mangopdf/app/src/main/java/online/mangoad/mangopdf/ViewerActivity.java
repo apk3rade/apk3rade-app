@@ -119,6 +119,8 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     searchInput.setSingleLine(true);
     searchInput.setBackground(null);
     searchInput.setInputType(InputType.TYPE_CLASS_TEXT);
+    searchInput.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
+    searchInput.setGravity(android.view.Gravity.RIGHT | android.view.Gravity.CENTER_VERTICAL);
     searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
     searchInput.setTypeface(Theme.face(400));
     searchInput.setPadding(Theme.dp(this, 6), 0, Theme.dp(this, 6), 0);
@@ -191,6 +193,8 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     final EditText e = new EditText(this);
     e.setHint("كلمة السر");
     e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    e.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
+    e.setGravity(android.view.Gravity.RIGHT | android.view.Gravity.CENTER_VERTICAL);
     e.setTextColor(Theme.text);
     e.setHintTextColor(Theme.faint);
     e.setBackground(Ui.bg(this, Theme.surface2, 12, Theme.line));

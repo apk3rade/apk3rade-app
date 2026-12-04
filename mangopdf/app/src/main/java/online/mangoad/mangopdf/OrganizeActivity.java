@@ -99,9 +99,9 @@ public class OrganizeActivity extends BaseActivity {
     c.setGravity(Gravity.CENTER);
     c.setPadding(Theme.dp(this, 10), Theme.dp(this, 6), Theme.dp(this, 10), Theme.dp(this, 6));
     c.addView(Ui.icon(this, icon, Theme.text, 20));
-    TextView t = Ui.caption(this, label);
+    TextView t = Ui.tv(this, label, 12f, Theme.muted, 500, 20);
+    t.setSingleLine(true);
     t.setPadding(0, Theme.dp(this, 4), 0, 0);
-    t.setTextColor(Theme.muted);
     c.addView(t);
     c.setOnClickListener(l);
     Ui.press(c);

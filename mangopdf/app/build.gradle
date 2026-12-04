@@ -5,8 +5,8 @@ android {
   defaultConfig {
     minSdk 29
     targetSdk 35
-    versionCode 2
-    versionName '1.0.1'
+    versionCode 4
+    versionName '1.0.3'
     resourceConfigurations += ['ar']
   }
   flavorDimensions 'tier'
@@ -42,6 +42,7 @@ android {
 }
 tasks.withType(Test).configureEach {
   systemProperty 'vis', System.getProperty('vis', 'false')
+  systemProperty 'vis.prefix', System.getProperty('vis.prefix', '')
   maxHeapSize = '1200m'
 }
 

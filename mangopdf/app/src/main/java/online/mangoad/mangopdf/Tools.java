@@ -51,6 +51,8 @@ public final class Tools {
     e.setTextSize(15);
     e.setTypeface(Theme.face(400));
     e.setInputType(type);
+    e.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
+    e.setGravity(android.view.Gravity.RIGHT | android.view.Gravity.CENTER_VERTICAL);
     e.setBackground(Ui.bg(a, Theme.surface2, 12, Theme.line));
     e.setPadding(Theme.dp(a, 14), Theme.dp(a, 12), Theme.dp(a, 14), Theme.dp(a, 12));
     if (prefill != null) e.setText(prefill);
