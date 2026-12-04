@@ -92,4 +92,27 @@ final class Cards {
     return f;
   }
   static int shade(int r, int g, int b, float k) { return 0xFF000000 | ((int) (r * k) << 16) | ((int) (g * k) << 8) | (int) (b * k); }
+
+  /** Member-only app card for the home row: icon, name, size and the membership it needs. */
+  static View memberCard(MainActivity a, String[] r) {
+    LinearLayout b = U.col(a);
+    b.setPadding(T.dp(a, 14), T.dp(a, 14), T.dp(a, 14), T.dp(a, 14));
+    b.setBackground(U.bg(a, T.surface, 16, T.line));
+    LinearLayout top = U.row(a);
+    ImageView ic = iconView(a, 44); Net.image(ic, r.length > 4 ? r[4] : "", 160);
+    top.addView(ic, new LinearLayout.LayoutParams(T.dp(a, 44), T.dp(a, 44)));
+    LinearLayout t = U.col(a); t.setPadding(T.dp(a, 10), 0, 0, 0);
+    TextView n = U.tv(a, r.length > 1 ? r[1] : "", 15, T.text, 700, 20);
+    n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    t.addView(n);
+    String size = r.length > 3 ? r[3].trim() : "";
+    if (!size.isEmpty()) t.addView(U.caption(a, size + " ميجا"), U.lpm(-1, -2, 2));
+    top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+    b.addView(top);
+    TextView tier = U.tv(a, r.length > 2 && !r[2].isEmpty() ? r[2] : "تتطلب عضوية", 12, T.goldFg, 600, 18);
+    tier.setSingleLine(true); tier.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    b.addView(tier, U.lpm(-1, -2, 10));
+    b.setOnClickListener(v -> a.push(new DetailScreen(r[0], null))); U.press(b);
+    return b;
+  }
 }

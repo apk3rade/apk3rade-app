@@ -7,6 +7,8 @@ public final class AppItem {
   public String id = "", slug = "", name = "", pkg = "", version = "", size = "", cat = "", icon = "", desc = "", apk = "", dev = "", updated = "";
   public String downloads = "", rating = "", ratingCount = "", shortDesc = "", pageUrl = "", dlPage = "", devUrl = "", sha = "", minAndroid = "", changelog = "", created = "", sizeMb = "";
   public boolean isNew;
+  public boolean premium; // member-only edition
+  public String minTier = "", tierNote = "";
   public List<String> shots = new ArrayList<>();
   public List<String[]> versions = new ArrayList<>(); // version, date, notes
 
@@ -20,6 +22,9 @@ public final class AppItem {
     JSONObject d = o.optJSONObject("developer"); a.dev = d != null ? s(d, "name") : s(o, "developer"); if (d != null) a.devUrl = s(d, "url");
     a.updated = s(o, "updated_at"); a.downloads = s(o, "downloads"); a.rating = s(o, "rating"); a.ratingCount = s(o, "rating_count");
     a.sizeMb = s(o, "size_mb"); a.isNew = o.optBoolean("is_new", false); a.created = s(o, "created_at"); a.sha = s(o, "sha256"); a.minAndroid = s(o, "min_android"); a.changelog = s(o, "changelog");
+    a.premium = o.optBoolean("premium_enabled", false) || o.optBoolean("is_premium", false) || o.optBoolean("premium", false) || o.optBoolean("members_only", false);
+    a.minTier = s(o, "min_tier"); if (a.minTier.isEmpty()) a.minTier = s(o, "tier");
+    a.tierNote = s(o, "premium_note");
     JSONArray sh = o.optJSONArray("screenshots");
     if (sh != null) for (int i = 0; i < sh.length(); i++) a.shots.add(sh.optString(i));
     JSONArray vs = o.optJSONArray("versions");

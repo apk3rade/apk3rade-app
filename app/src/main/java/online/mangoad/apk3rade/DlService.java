@@ -66,6 +66,7 @@ public class DlService extends Service {
         HttpURLConnection c = (HttpURLConnection) new URL(r.url).openConnection();
         c.setConnectTimeout(12000); c.setReadTimeout(20000);
         c.setRequestProperty("User-Agent", Net.ua()); c.setRequestProperty("Cookie", Net.cookie());
+        if (r.url.contains("mangoad.online")) c.setRequestProperty("Referer", Net.HOME);
         if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
         int code = c.getResponseCode();
         if (code == 416) { part.delete(); continue; }

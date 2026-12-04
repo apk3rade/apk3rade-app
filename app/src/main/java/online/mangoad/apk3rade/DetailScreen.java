@@ -42,15 +42,19 @@ final class DetailScreen extends Screen {
     m.addView(U.tv(c, it.name, 22, T.text, 700, 29));
     if (!it.dev.isEmpty()) m.addView(U.tv(c, it.dev, 15, T.link, 600, 22), U.lpm(-2, -2, 2));
     LinearLayout bd = U.row(c);
+    boolean mem = it.premium || Store.premiumOnly(it.slug);
     if (!it.cat.isEmpty()) bd.addView(U.badge(c, it.cat, 0));
-    LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, "مجاني", 1), gp);
+    LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, mem ? "أعضاء" : "مجاني", 1), gp);
     m.addView(bd, U.lpm(-2, -2, 8));
+    String dlc = Fmt.downloads(it.downloads);
+    if (!dlc.isEmpty()) m.addView(U.caption(c, dlc), U.lpm(-2, -2, 4));
     head.addView(m, new LinearLayout.LayoutParams(0, -2, 1)); col.addView(head);
     // facts strip
     LinearLayout facts = U.row(c);
     fact(facts, "الحجم", Fmt.size(it)); fact(facts, "الإصدار", it.version); fact(facts, "يعمل على", Fmt.minAndroid(it.minAndroid)); fact(facts, "آخر تحديث", Fmt.date(it.updated));
     LinearLayout fw = U.col(c); View t1 = new View(c); t1.setBackgroundColor(T.line); fw.addView(t1, U.lp(-1, 1)); facts.setPadding(0, T.dp(c, 12), 0, T.dp(c, 12)); fw.addView(facts); View b1 = new View(c); b1.setBackgroundColor(T.line); fw.addView(b1, U.lp(-1, 1));
     LinearLayout.LayoutParams fp = side(20); col.addView(fw, fp);
+    if (mem) col.addView(premiumCard(c), side(16));
     // screenshots
     if (!it.shots.isEmpty()) {
       col.addView(U.section(c, "لقطات الشاشة", null, 0, null), side(16));
@@ -92,16 +96,36 @@ final class DetailScreen extends Screen {
     root.addView(page); updateButton();
   }
   void updateButton() {
+    if (item == null || btn == null) return;
+    if (Act.preparing.contains(item.slug)) { btn.set("بنجهّز رابط التحميل…", 0, true, 0.35f); return; }
     int s = Act.state(a, item); String sz = Fmt.size(item);
+    boolean mem = item.premium || Store.premiumOnly(item.slug);
     switch (s) {
       case Act.RUNNING: { Dl.Rec r = Dl.byApp(item.slug, item.version); int p = Act.pct(a, item); btn.set(Act.label(s, p), 0, true, p / 100f); break; }
       case Act.INSTALL: btn.set("تثبيت", 0, false, 1); break;
       case Act.OPEN: btn.set("فتح", 0, false, 1); break;
       case Act.RESUME: btn.set("استئناف التنزيل", R.drawable.ic_download, false, 1); break;
       case Act.UPDATE: btn.set("تحديث" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1); break;
-      default: btn.set("تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
+      default: btn.set(mem ? "تحميل للأعضاء" : "تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
     }
   }
+  /** Member-only edition: say so, and give the two ways in (log in, or subscribe). */
+  View premiumCard(Context c) {
+    LinearLayout b = U.col(c);
+    b.setPadding(T.dp(c, 16), T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
+    b.setBackground(U.bg(c, T.tint, 16, T.line));
+    b.addView(U.tv(c, "نسخة مدفوعة لأعضاء العضوية", 15, T.text, 700, 22));
+    String sub = item != null && !item.tierNote.isEmpty() ? item.tierNote : "النسخة الكاملة متاحة لأعضاء العضوية الذهبية أو أعلى. سجّل الدخول بحسابك، أو اشترك الأول.";
+    b.addView(U.caption(c, sub), U.lpm(-1, -2, 4));
+    LinearLayout r = U.row(c); r.setPadding(0, T.dp(c, 12), 0, 0);
+    TextView login = U.button(c, "تسجيل الدخول", 1, true, v -> openStore("تسجيل الدخول", "auth.php"));
+    TextView sub2 = U.button(c, "اشترك في العضوية", 0, true, v -> openStore("العضويات", "ads.php"));
+    r.addView(login, new LinearLayout.LayoutParams(0, -2, 1));
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1); sp.setMarginStart(T.dp(c, 8)); r.addView(sub2, sp);
+    b.addView(r);
+    return b;
+  }
+  void openStore(String title, String path) { try { a.push(new WebScreen(title, Net.HOME + path)); } catch (Throwable t) { } }
   void share() {
     try {
       Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain");

@@ -7,8 +7,8 @@ android {
     applicationId 'online.mangoad.apk3rade'
     minSdk 29
     targetSdk 35
-    versionCode 6
-    versionName '3.1.0'
+    versionCode 7
+    versionName '3.2.0'
   }
   signingConfigs { release {
     storeFile file(System.getenv('KS_FILE') ?: 'none.jks')

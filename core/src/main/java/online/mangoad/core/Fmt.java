@@ -32,4 +32,17 @@ public final class Fmt {
     long h = (m + 30) / 60; return "متبقي " + h + (h == 1 ? " ساعة" : h == 2 ? " ساعتان" : h <= 10 ? " ساعات" : " ساعة");
   }
   public static String count(int n, String one, String two, String few, String many) { return n == 1 ? one : n == 2 ? two : n <= 10 ? n + " " + few : n + " " + many; }
+  /** "9 تنزيل" / "1.2 ألف تنزيل" for the store's download counter. */
+  public static String downloads(String raw) {
+    if (raw == null) return "";
+    String s = raw.trim().replace(",", "").replace("\u066C", "");
+    if (s.isEmpty()) return "";
+    try {
+      double v = Double.parseDouble(s);
+      if (v <= 0) return "";
+      if (v >= 1000000) return num(v / 1000000) + " مليون تنزيل";
+      if (v >= 1000) return num(v / 1000) + " ألف تنزيل";
+      return ((long) v) + " تنزيل";
+    } catch (Exception e) { return s; }
+  }
 }

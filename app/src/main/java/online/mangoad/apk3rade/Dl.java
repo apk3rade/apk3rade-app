@@ -45,13 +45,18 @@ final class Dl {
   }
   static synchronized Rec enqueue(Context c, AppItem a) {
     load(c);
+    return enqueueAt(c, a, Net.abs(a.apk));
+  }
+  /** Queue a download whose file URL was resolved from the store's own download route. */
+  static synchronized Rec enqueueAt(Context c, AppItem a, String url) {
+    load(c);
     Rec ex = byApp(a.slug, a.version);
     if (ex != null && ex.state == DONE && file(c, ex).exists()) return ex;
-    if (ex != null && ex.state != DONE) { resume(c, ex); return ex; }
+    if (ex != null && ex.state != DONE) { if (url != null && !url.isEmpty() && !url.equals(ex.url)) { ex.url = url; persist(c); } resume(c, ex); return ex; }
     if (ex != null) recs.remove(ex); // DONE record whose file was deleted: drop it or it shadows the new download forever
-    Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.url = Net.abs(a.apk); r.sha = a.sha;
+    Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.url = url == null ? "" : url; r.sha = a.sha;
     r.state = QUEUED; recs.add(r); persist(c); kick(c); changed();
-    countDownload(a.slug); // tell the store so the app's download counter stays true without the countdown page
+    countDownload(a.slug); // tell the store so the app's download counter stays true
     return r;
   }
   /** Fire-and-forget increment of the store's download counter for a direct download. */
@@ -72,14 +77,7 @@ final class Dl {
     catch (Throwable t) { android.util.Log.w("EBEK", "service start failed", t); }
   }
   static boolean active() { synchronized (Dl.class) { for (Rec r : recs) if (r.state == RUNNING || r.state == QUEUED) return true; } return false; }
-  static boolean trusted(String url) {
-    try {
-      java.net.URL u = new java.net.URL(url); String h = u.getHost();
-      if (h.endsWith(".mangoad.online") || h.equals("mangoad.online") || h.endsWith(".supabase.co")) return true;
-      // the store's own release hosts: release assets of repos under the apk3rade account only, never github.com at large
-      return h.equals("github.com") && u.getPath() != null && u.getPath().startsWith("/apk3rade/") && u.getPath().contains("/releases/download/");
-    } catch (Exception e) { return false; }
-  }
+  static boolean trusted(String url) { return Net.trusted(url); }
   static String mb(long b) { return b <= 0 ? "" : Fmt.mega(b / 1048576.0); }
   static String latest(Context c, String pkg) { return T.p(c).getString("latest_" + pkg, ""); }
   static boolean newer(String latest, String have) {

@@ -11,7 +11,8 @@ import androidx.recyclerview.widget.*;
 import java.util.*;
 
 final class HomeScreen extends Screen {
-  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; HorizontalScrollView fs, chipScroll; TextView sortLbl;
+  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; HorizontalScrollView fs, chipScroll, memScroll; TextView sortLbl;
+  LinearLayout memRow;
   String cat = "", sort = "new"; int page = 1; boolean loading, done; int gen; int sortMode = 0;
   final List<AppItem> apps = new ArrayList<>(); final TreeMap<Integer, List<AppItem>> pages = new TreeMap<>(); Object state; // null | "loading" | "empty" | String[] error
   static final Object HEADER = new Object();
@@ -42,6 +43,12 @@ final class HomeScreen extends Screen {
     LinearLayout fh = U.section(c, "مختارات لك", null, 0, null); fh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); fh.setTag("fh"); header.addView(fh, U.lpm(-1, -2, 8));
     featured = U.row(c); featured.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
     fs = new HorizontalScrollView(c); fs.setHorizontalScrollBarEnabled(false); fs.addView(featured); header.addView(fs, U.lpm(-1, -2, 4));
+    // member-only apps
+    LinearLayout mh = U.section(c, "تطبيقات الأعضاء", "العضويات", 0, v -> a.push(new WebScreen("العضويات", Net.HOME + "ads.php")));
+    mh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); mh.setTag("mh"); header.addView(mh, U.lpm(-1, -2, 12));
+    memRow = U.row(c); memRow.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
+    memScroll = new HorizontalScrollView(c); memScroll.setHorizontalScrollBarEnabled(false); memScroll.addView(memRow); header.addView(memScroll, U.lpm(-1, -2, 4));
+    setMembersVisible(false);
     // latest + sort
     LinearLayout lh = U.section(c, "أحدث التطبيقات", SORT_LABEL[0], R.drawable.ic_sort, v -> cycleSort()); lh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); header.addView(lh, U.lpm(-1, -2, 12));
     sortLbl = (TextView) ((LinearLayout) lh.getChildAt(1)).getChildAt(2);
@@ -70,12 +77,29 @@ final class HomeScreen extends Screen {
       }
     });
     FrameLayout root = new FrameLayout(c); root.addView(rv);
-    loadCats(); reload(); checkSelfUpdate();
+    loadCats(); reload(); loadMembers(); checkSelfUpdate();
     return root;
   }
   @Override void onShow() { Dl.listeners.add(lis); if (adp != null) adp.notifyDataSetChanged(); }
   @Override void onHide() { Dl.listeners.remove(lis); }
   void setFeaturedVisible(boolean on) { fs.setVisibility(on ? View.VISIBLE : View.GONE); View fh = header.findViewWithTag("fh"); if (fh != null) fh.setVisibility(on ? View.VISIBLE : View.GONE); }
+  void setMembersVisible(boolean on) { if (memScroll == null) return; memScroll.setVisibility(on ? View.VISIBLE : View.GONE); View mh = header.findViewWithTag("mh"); if (mh != null) mh.setVisibility(on ? View.VISIBLE : View.GONE); }
+  /** The store's own member-only row, so the app shows the same apps the site lists as members-only. */
+  void loadMembers() {
+    Net.swr(Net.HOME, new Net.Swr() {
+      public void data(String j, boolean cached) { try { fillMembers(Store.parseMembers(j)); } catch (Exception e) { } }
+      public void fail(String e, boolean had) { }
+    });
+  }
+  void fillMembers(List<String[]> rows) {
+    if (rows == null || rows.isEmpty() || memRow == null) { setMembersVisible(false); return; }
+    memRow.removeAllViews();
+    for (String[] r : rows) {
+      View v = Cards.memberCard(a, r);
+      LinearLayout.LayoutParams p = U.lp(T.dp(a, 250), -2); p.setMarginEnd(T.dp(a, 12)); memRow.addView(v, p);
+    }
+    setMembersVisible(true);
+  }
   View stateView(Object o) {
     if (o instanceof String[]) return U.errorView(a, ((String[]) o)[0], () -> reload());
     if ("loading".equals(o)) return skeleton();
@@ -129,6 +153,9 @@ final class HomeScreen extends Screen {
           if (l.isEmpty() || !new org.json.JSONObject(j).optBoolean("has_more", true)) done = true; else if (page == pg) page = pg + 1;
           if (apps.isEmpty()) state = "empty";
           render(); for (AppItem it : l) Net.prefetch(it.icon, 160);
+          List<String[]> pm = new ArrayList<>();
+          for (AppItem it : apps) if (it.premium) pm.add(new String[]{it.slug, it.name, it.minTier, it.sizeMb, it.icon});
+          if (!pm.isEmpty()) fillMembers(pm);
         } catch (Exception e) { loading = false; if (pages.isEmpty()) { state = new String[]{"تعذر قراءة البيانات"}; render(); } }
       }
       public void fail(String e, boolean had) { loading = false; if (g != gen || had) return; if (pg == 1) { state = new String[]{"لا يوجد اتصال بالإنترنت"}; render(); } }

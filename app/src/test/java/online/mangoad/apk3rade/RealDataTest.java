@@ -34,11 +34,43 @@ public class RealDataTest {
     assertFalse("github at large must not be trusted", Dl.trusted("https://github.com/other/repo/releases/download/x/y.apk"));
     assertFalse(Dl.trusted("https://github.com/apk3rade/apk3rade-releases/blob/main/x.apk"));
   }
+  @Test public void storeRouteAndMembers() {
+    String page = "<a class=\"dl-btn\" href=\"download/x?go=1&amp;ver_id=0&amp;token=abc123\" target=\"silentApkDownloadFrame\">تحميل</a>";
+    assertEquals("go=1&ver_id=0&token=abc123", Store.goLink(page));
+    assertEquals("", Store.goLink("<html><body>no link</body></html>"));
+    assertEquals("", Store.goLink(null));
+    String home = "<div class=\"mbr\" id=\"members-apps\"><section aria-label=\"تطبيقات الأعضاء\">"
+        + "<a class=\"mbr-card\" href=\"app/online.mangoad.mangopdf.gold\"><div class=\"mbr-top\">"
+        + "<img src=\"https://apk3rade.mangoad.online/assets/img/mangopdf-icon.webp\" alt=\"x\" width=\"52\">"
+        + "<div><div class=\"mbr-nm\">Mango PDF Gold</div><div class=\"mbr-dv\">Mangoad · <bdi dir=\"ltr\">17.16</bdi> م.ب</div></div></div>"
+        + "<span class=\"mbr-tier\">تتطلب العضوية الذهبية</span></a></section></div>";
+    List<String[]> m = Store.parseMembers(home);
+    assertEquals(1, m.size());
+    assertEquals("online.mangoad.mangopdf.gold", m.get(0)[0]);
+    assertEquals("Mango PDF Gold", m.get(0)[1]);
+    assertEquals("تتطلب العضوية الذهبية", m.get(0)[2]);
+    assertEquals("17.16", m.get(0)[3]);
+    assertTrue(Store.memberApp("online.mangoad.mangopdf.gold"));
+    assertFalse(Store.memberApp("com.apk3rde.app"));
+    assertFalse("listing a member edition is not the same as having no free file", Store.premiumOnly("online.mangoad.mangopdf.gold"));
+    Store.markPremiumOnly("online.mangoad.mangopdf.gold");
+    assertTrue(Store.premiumOnly("online.mangoad.mangopdf.gold"));
+    Store.clearMembers();
+    assertFalse(Store.memberApp("online.mangoad.mangopdf.gold"));
+    assertFalse(Store.premiumOnly("online.mangoad.mangopdf.gold"));
+    assertEquals("9 تنزيل", Fmt.downloads("9"));
+    assertEquals("1.2 ألف تنزيل", Fmt.downloads("1200"));
+    assertEquals("", Fmt.downloads("0"));
+    assertEquals("", Fmt.downloads(""));
+  }
   @Test public void screensBuildWithRealData() throws Exception {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
     assertFalse(a.fatalShown);
     AppItem d = Api.app(res("app"));
     DetailScreen ds = new DetailScreen(d.slug, d); a.push(ds); ShadowLooper.idleMainLooper();
+    Cards.memberCard(a, new String[]{"online.mangoad.mangopdf.gold", "Mango PDF Gold", "تتطلب العضوية الذهبية", "17.16", ""});
+    AppItem paid = Api.app(res("app")); paid.premium = true;
+    a.push(new DetailScreen(paid.slug, paid)); ShadowLooper.idleMainLooper();
     a.push(new ViewerScreen(d.shots, 2)); ShadowLooper.idleMainLooper(); a.push(new NotifScreen()); ShadowLooper.idleMainLooper();
     long t0 = System.nanoTime();
     List<AppItem> l = Api.apps(res("list")); List<AppItem> many = new ArrayList<>(); for (int i = 0; i < 50; i++) many.addAll(l);

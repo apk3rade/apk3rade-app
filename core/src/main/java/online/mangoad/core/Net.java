@@ -78,6 +78,15 @@ public final class Net {
   }
   public static String getString(String url) throws IOException { return new String(getBytes(url), "UTF-8"); }
   public static String abs(String u) { if (u == null || u.isEmpty()) return ""; if (u.startsWith("http")) return u; return HOME + (u.startsWith("/") ? u.substring(1) : u); }
+  /** Only the store's own hosts and its release assets: never github.com at large. */
+  public static boolean trusted(String url) {
+    try {
+      java.net.URL u = new java.net.URL(url); String h = u.getHost();
+      if (h == null) return false;
+      if (h.endsWith(".mangoad.online") || h.equals("mangoad.online") || h.endsWith(".supabase.co")) return true;
+      return h.equals("github.com") && u.getPath() != null && u.getPath().startsWith("/apk3rade/") && u.getPath().contains("/releases/download/");
+    } catch (Exception e) { return false; }
+  }
   public static String hash(String s) { try { byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes()); StringBuilder b = new StringBuilder(); for (byte x : d) b.append(String.format("%02x", x)); return b.toString(); } catch (Exception e) { return "x" + s.hashCode(); } }
   public static byte[] readFile(File f) { try (FileInputStream in = new FileInputStream(f)) { byte[] b = new byte[(int) f.length()]; int o = 0, n; while (o < b.length && (n = in.read(b, o, b.length - o)) > 0) o += n; return b; } catch (Exception e) { return null; } }
   public static void writeFile(File f, byte[] b) { try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); } catch (Exception e) { } }

@@ -32,16 +32,57 @@ final class Act {
     switch (s) { case UPDATE: return "تحديث"; case RUNNING: return pct > 0 ? "جارٍ التنزيل " + pct + "%" : "جارٍ التنزيل"; case INSTALL: return "تثبيت"; case OPEN: return "فتح"; case RESUME: return "استئناف"; default: return "تحميل"; }
   }
   static int pct(MainActivity a, AppItem it) { Dl.Rec r = Dl.byApp(it.slug, it.version); return r != null && r.total > 0 ? (int) (r.done * 100 / r.total) : 0; }
+  static final java.util.Set<String> preparing = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
   static void click(MainActivity a, AppItem it, Runnable refresh) {
     try {
       int s = state(a, it); Dl.Rec r = Dl.byApp(it.slug, it.version);
       if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } Toast.makeText(a, "مثبت على جهازك، لكن لا يمكن فتحه من هنا", Toast.LENGTH_SHORT).show(); return; }
       if (s == INSTALL && r != null) { Installer.install(a, r); return; }
-      if (s == RUNNING) return;
-      if (!direct(it)) { handoff(a, it); return; }
-      Dl.enqueue(a, it); a.askNotifPermission(); refresh.run();
-      Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show();
+      if (s == RUNNING || preparing.contains(it.slug)) return;
+      if (direct(it)) { start(a, it, refresh); return; }
+      prepare(a, it, refresh);
     } catch (Throwable t) { android.util.Log.w("EBEK", "act", t); Toast.makeText(a, "تعذر بدء التنزيل", Toast.LENGTH_SHORT).show(); }
+  }
+  static void start(MainActivity a, AppItem it, Runnable refresh) {
+    Dl.enqueue(a, it); a.askNotifPermission(); if (refresh != null) refresh.run();
+    Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show();
+  }
+  /**
+   * The listing carries no file URL of its own: ask the store's download route for one (that is the route
+   * the site counts), then download the file it hands back. Member-only editions stop here with a clear message.
+   */
+  static void prepare(final MainActivity a, final AppItem it, final Runnable refresh) {
+    preparing.add(it.slug);
+    if (refresh != null) refresh.run();
+    Toast.makeText(a, "بنجهّز رابط التحميل…", Toast.LENGTH_SHORT).show();
+    Net.async(() -> Store.resolve(it.slug, it.dlPage), new Net.Cb<Store.Result>() {
+      public void ok(Store.Result r) {
+        preparing.remove(it.slug);
+        if (r.status == Store.OK && Dl.trusted(r.url)) {
+          Dl.enqueueAt(a, it, r.url); a.askNotifPermission();
+          Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show();
+        } else if (r.status == Store.MEMBER) {
+          it.premium = true; Store.markPremiumOnly(it.slug);
+          Toast.makeText(a, "النسخة دي لأعضاء العضوية. سجّل الدخول بحساب عضو أو اشترك الأول", Toast.LENGTH_LONG).show();
+          if (!onDetail(a, it.slug)) { try { a.push(new DetailScreen(it.slug, it)); } catch (Throwable t) { } }
+        } else if (r.status == Store.GONE) {
+          Toast.makeText(a, "التطبيق غير متاح حالياً على المتجر", Toast.LENGTH_LONG).show();
+        } else {
+          handoff(a, it);
+        }
+        if (refresh != null) refresh.run();
+      }
+      public void fail(String e) {
+        preparing.remove(it.slug);
+        if (refresh != null) refresh.run();
+        handoff(a, it);
+      }
+    });
+  }
+  static boolean onDetail(MainActivity a, String slug) {
+    if (a.stack.isEmpty()) return false;
+    Screen s = a.stack.get(a.stack.size() - 1);
+    return s instanceof DetailScreen && slug.equals(((DetailScreen) s).slug);
   }
   /** No direct file from the store's own hosts: open the store download page. */
   static void handoff(MainActivity a, AppItem it) {
