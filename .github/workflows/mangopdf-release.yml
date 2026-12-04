@@ -53,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#mangopdf-v}"
-          gh release create "$GITHUB_REF_NAME" "mangopdf_lite_${VER}.apk" --draft --latest=false \
+          gh release create "$GITHUB_REF_NAME" "mangopdf_lite_${VER}.apk" --latest=false \
             --title "Mango PDF ${VER}" \
             --notes "Mango PDF ${VER}: 25 features free and 25 in the Gold version. This asset is the free (Lite) APK. The signing key changed in this version, so uninstall any 1.0.x copy before installing it."
       - name: Keep the Gold APK as a draft, for the store only
