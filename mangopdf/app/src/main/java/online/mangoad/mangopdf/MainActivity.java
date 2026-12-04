@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -17,6 +18,8 @@ import java.util.List;
 /** Home: open a document, resume the last one, and reach every tool. */
 public class MainActivity extends BaseActivity {
   private LinearLayout content, recentsBox, lastTile;
+  private String query = "";
+  private boolean allFiles;
   private TextView lastLabel;
 
   @Override protected void onCreate(Bundle b) {
@@ -136,6 +139,21 @@ public class MainActivity extends BaseActivity {
     rHead.addView(clear);
     content.addView(rHead);
     content.addView(Ui.gap(this, 10));
+    EditText find = new EditText(this);
+    find.setHint("ابحث في ملفاتك");
+    find.setHintTextColor(Theme.faint); find.setTextColor(Theme.text); find.setTextSize(14.5f);
+    find.setTypeface(Theme.face(400)); find.setSingleLine(true); find.setIncludeFontPadding(false);
+    find.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+    find.setPadding(Theme.dp(this, 14), 0, Theme.dp(this, 14), 0);
+    find.setBackground(Ui.bg(this, Theme.surface, 12, Theme.line));
+    find.setText(query);
+    find.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+      public void onTextChanged(CharSequence a, int b, int c, int d) { }
+      public void afterTextChanged(android.text.Editable e) { query = e.toString(); refreshRecents(); }
+    });
+    content.addView(find, new LinearLayout.LayoutParams(-1, Theme.dp(this, 44)));
+    content.addView(Ui.gap(this, 8));
     recentsBox = Ui.col(this);
     content.addView(recentsBox);
     content.addView(Ui.gap(this, 24));
@@ -282,12 +300,31 @@ public class MainActivity extends BaseActivity {
       recentsBox.addView(e);
       return;
     }
-    int shown = Math.min(4, items.size());
+    String qn = Arabic.norm(query == null ? "" : query.trim());
+    if (!qn.isEmpty()) {
+      List<Recents.Item> hit = new java.util.ArrayList<>();
+      for (Recents.Item it : items) if (Arabic.norm(it.name == null ? "" : it.name).contains(qn)) hit.add(it);
+      items = hit;
+      if (items.isEmpty()) {
+        TextView none = Ui.caption(this, "لا يوجد ملف بهذا الاسم.");
+        none.setPadding(Theme.dp(this, 4), Theme.dp(this, 10), 0, Theme.dp(this, 10));
+        recentsBox.addView(none);
+        return;
+      }
+    }
+    boolean searching = !qn.isEmpty();
+    int shown = (searching || allFiles) ? items.size() : Math.min(4, items.size());
     for (int i = 0; i < shown; i++) {
       View rr = recentRow(items.get(i));
       if (i == 0) Ui.appear(rr);
       recentsBox.addView(rr);
       if (i < shown - 1) recentsBox.addView(Ui.divider(this, 66));
+    }
+    if (!searching && items.size() > 4) {
+      TextView more = Ui.tv(this, allFiles ? "عرض أقل" : "عرض كل الملفات (" + Arabic.num(items.size()) + ") ›", 13, Theme.primary, 700);
+      more.setPadding(Theme.dp(this, 4), Theme.dp(this, 12), Theme.dp(this, 4), Theme.dp(this, 4));
+      more.setOnClickListener(v -> { allFiles = !allFiles; refreshRecents(); });
+      recentsBox.addView(more);
     }
   }
 

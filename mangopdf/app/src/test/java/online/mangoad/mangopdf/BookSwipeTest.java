@@ -82,4 +82,28 @@ public class BookSwipeTest {
     swipe(300, 1300, 90);
     assertEquals(2, scroll.currentPage());
   }
+
+  @Test public void pageFollowsTheFingerThenSettles() {
+    long t0 = 1000;
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 300, 1100, 0));
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 50, MotionEvent.ACTION_MOVE, 500, 1100, 0));
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 100, MotionEvent.ACTION_MOVE, 600, 1100, 0));
+    assertEquals("page does not change while the finger is still down", 0, scroll.currentPage());
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 2000, MotionEvent.ACTION_UP, 600, 1100, 0));
+    assertEquals(1, scroll.currentPage());
+  }
+
+  @Test public void releasedEarlySpringsBack() {
+    long t0 = 1000;
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 300, 1100, 0));
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 400, MotionEvent.ACTION_MOVE, 360, 1100, 0));
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 800, MotionEvent.ACTION_MOVE, 380, 1100, 0));
+    scroll.onTouchEvent(MotionEvent.obtain(t0, t0 + 3000, MotionEvent.ACTION_UP, 380, 1100, 0));
+    assertEquals(0, scroll.currentPage());
+  }
+
+  @Test public void noTurnPastTheCovers() {
+    swipe(850, 250, 90);          // swipe left on the first page: nothing before it
+    assertEquals(0, scroll.currentPage());
+  }
 }

@@ -69,12 +69,40 @@ public class OrganizeActivity extends BaseActivity {
     page.addView(countLabel);
 
     RecyclerView rv = new RecyclerView(this);
-    rv.setLayoutManager(new GridLayoutManager(this, 3));
+    rv.setLayoutManager(new GridLayoutManager(this, Math.max(3, columns() + 1)));
     rv.setClipToPadding(false);
     rv.setPadding(Theme.dp(this, 14), 0, Theme.dp(this, 14), Theme.dp(this, 90));
     adapter = new Adapter();
     rv.setAdapter(adapter);
     page.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
+    // Touch arranging: press and hold a page, then drag it to its new place.
+    new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+        androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN
+            | androidx.recyclerview.widget.ItemTouchHelper.LEFT | androidx.recyclerview.widget.ItemTouchHelper.RIGHT, 0) {
+      @Override public boolean onMove(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder a, @NonNull RecyclerView.ViewHolder t) {
+        int from = a.getBindingAdapterPosition(), to = t.getBindingAdapterPosition();
+        if (from < 0 || to < 0 || order == null) return false;
+        shift(from, to);
+        adapter.notifyItemMoved(from, to);
+        return true;
+      }
+      @Override public void onSwiped(@NonNull RecyclerView.ViewHolder v, int d) { }
+      @Override public boolean isLongPressDragEnabled() { return true; }
+      @Override public void onSelectedChanged(RecyclerView.ViewHolder v, int state) {
+        super.onSelectedChanged(v, state);
+        if (v != null && state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG) {
+          v.itemView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start();
+          v.itemView.setElevation(Theme.dp(OrganizeActivity.this, 8));
+        }
+      }
+      @Override public void clearView(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder v) {
+        super.clearView(r, v);
+        v.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        v.itemView.setElevation(0);
+        adapter.notifyDataSetChanged();   // refresh page numbers and selection borders
+        updateCount();
+      }
+    }).attachToRecyclerView(rv);
 
     root.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
@@ -117,7 +145,7 @@ public class OrganizeActivity extends BaseActivity {
   private void updateCount() {
     int alive = 0;
     if (gone != null) for (boolean g : gone) if (!g) alive++;
-    countLabel.setText(Arabic.pages(alive) + (sel.isEmpty() ? " · اضغط صفحة لتحديدها" : " · محدد " + Arabic.num(sel.size())));
+    countLabel.setText(Arabic.pages(alive) + (sel.isEmpty() ? " · اضغط لتحديد صفحة، واضغط مطولًا واسحب لتغيير مكانها" : " · محدد " + Arabic.num(sel.size())));
   }
 
   private int[] selected() {
@@ -145,6 +173,23 @@ public class OrganizeActivity extends BaseActivity {
     sel.clear();
     adapter.notifyDataSetChanged();
     updateCount();
+  }
+
+  /** Moves one page from index `from` to `to`, sliding the pages between; selection follows the page. */
+  private void shift(int from, int to) {
+    int o = order[from], r = rot[from];
+    boolean g = gone[from];
+    int step = to > from ? 1 : -1;
+    for (int i = from; i != to; i += step) { order[i] = order[i + step]; rot[i] = rot[i + step]; gone[i] = gone[i + step]; }
+    order[to] = o; rot[to] = r; gone[to] = g;
+    Set<Integer> ns = new LinkedHashSet<>();
+    for (int k : sel) {
+      if (k == from) ns.add(to);
+      else if (step > 0 && k > from && k <= to) ns.add(k - 1);
+      else if (step < 0 && k < from && k >= to) ns.add(k + 1);
+      else ns.add(k);
+    }
+    sel.clear(); sel.addAll(ns);
   }
 
   private void move(int dir) {

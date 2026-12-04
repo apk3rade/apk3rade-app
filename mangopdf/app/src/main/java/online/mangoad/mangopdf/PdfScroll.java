@@ -170,7 +170,10 @@ public class PdfScroll extends View {
   private final GestureDetector tapDetector;
   private final OverScroller fling;
   private VelocityTracker tracker;
-  private float lastX, lastY, downX;
+  private float lastX, lastY, downX, pinchX, pinchY;
+  private boolean flipDrag;
+  private int dragDir;
+  private final int slop;
   private int activeId = -1;
   private boolean dragging;
   private L listener;
@@ -188,9 +191,17 @@ public class PdfScroll extends View {
     paperPaint.setColor(Color.WHITE);
     shadowPaint.setColor(0x22000000);
     fling = new OverScroller(c);
+    slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
     scaleDetector = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+      @Override public boolean onScaleBegin(ScaleGestureDetector d) { pinchX = d.getFocusX(); pinchY = d.getFocusY(); return true; }
       @Override public boolean onScale(ScaleGestureDetector d) {
         applyZoom(zoom * d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+        // the content follows the fingers' centre while pinching, so zoom and pan happen together
+        float fx = d.getFocusX(), fy = d.getFocusY();
+        offX = clamp(offX - (fx - pinchX), 0, Math.max(0, contentW + pad * 2 - vw));
+        offY = clamp(offY - (fy - pinchY), 0, Math.max(0, contentH - vh));
+        pinchX = fx; pinchY = fy;
+        invalidate();
         return true;
       }
       @Override public void onScaleEnd(ScaleGestureDetector d) { queueSettle(); }
@@ -390,14 +401,59 @@ public class PdfScroll extends View {
   private int flipFrom = -1, flipTo = -1;
   private float flipT;
 
+  private float bookTy(int i) {
+    final float avail = vh - getPaddingTop() - getPaddingBottom();
+    return clamp(top[i] - getPaddingTop() - Math.max(pad, (avail - ph[i] * scale) / 2f), 0, Math.max(0, contentH - vh));
+  }
+
+  /** The page the finger is turning toward: drawn underneath while the leaf lifts. */
+  private int shownPage() { return flipTo >= 0 ? flipTo : current; }
+
+  /** Book mode follows the finger: the leaf folds in step with the drag, then settles or springs back. */
+  private void bookDrag(float dragX) {
+    if (!flipDrag && Math.abs(dragX) < slop * 1.5f) return;
+    int stp = spread ? 2 : 1;
+    int dir = dragX > 0 ? 1 : -1;     // Arabic book: drag right = next page
+    int target = current + dir * stp;
+    if (spread) target &= ~1;
+    if (target < 0 || target >= count) {
+      if (flipDrag) { flipFrom = flipTo = -1; flipDrag = false; invalidate(); }
+      return;
+    }
+    if (!flipDrag || dir != dragDir) {
+      if (turn != null) turn.cancel();
+      flipFrom = current; flipTo = target; flipDrag = true; dragDir = dir;
+      offY = bookTy(target);
+    }
+    float w = Math.max(1f, pw[current] * scale);
+    flipT = Math.min(1f, Math.abs(dragX) / w);
+    invalidate();
+  }
+
+  private void finishFlip(boolean commit) {
+    if (!flipDrag) return;
+    flipDrag = false;
+    final int to = flipTo;
+    if (commit) { current = to; if (listener != null) listener.onPage(to, count); }
+    if (!forceAnim && Ui.calm(getContext())) { flipFrom = flipTo = -1; invalidate(); return; }
+    float start = flipT, end = commit ? 1f : 0f;
+    turn = android.animation.ValueAnimator.ofFloat(start, end);
+    turn.setDuration(Math.round(110 + 260 * Math.abs(end - start)));
+    turn.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+    turn.addUpdateListener(an -> { flipT = (float) an.getAnimatedValue(); invalidate(); });
+    turn.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override public void onAnimationEnd(android.animation.Animator a) { if (!flipDrag) { flipFrom = flipTo = -1; invalidate(); } }
+    });
+    turn.start();
+  }
+
   private void snapTo(int index) { snapTo(index, true); }
 
   private void snapTo(int index, boolean animate) {
     if (count == 0) return;
     int i = Math.max(0, Math.min(count - 1, index));
     if (spread && book) i &= ~1;
-    final float avail = vh - getPaddingTop() - getPaddingBottom();
-    final float ty = clamp(top[i] - getPaddingTop() - Math.max(pad, (avail - ph[i] * scale) / 2f), 0, Math.max(0, contentH - vh));
+    final float ty = bookTy(i);
     if (turn != null) turn.cancel();
     final int from = current;
     if (animate && book && i != from && (forceAnim || !Ui.calm(getContext()))) {
@@ -562,7 +618,8 @@ public class PdfScroll extends View {
     for (int i = first; i < count; i++) {
       float y = top[i] - offY;
       if (y > vh) break;
-      if (book && !(i == current || (spread && (i ^ 1) == current))) continue;
+      int cur = shownPage();
+      if (book && !(i == cur || (spread && (i ^ 1) == cur))) continue;
       float w = pw[i] * scale, h = ph[i] * scale;
       float x = left[i] - offX;
       box.set(x, y, x + w, y + h);
@@ -638,6 +695,7 @@ public class PdfScroll extends View {
         break;
       case MotionEvent.ACTION_POINTER_DOWN:
         dragging = false;
+        if (flipDrag) finishFlip(false);
         break;
       case MotionEvent.ACTION_MOVE:
         if (e.getPointerCount() == 1 && !scaleDetector.isInProgress()) {
@@ -646,6 +704,7 @@ public class PdfScroll extends View {
             float x = e.getX(idx), y = e.getY(idx);
             float dx = x - lastX, dy = y - lastY;
             lastX = x; lastY = y;
+            if (book && zoom < 1.3f) { bookDrag(x - downX); break; }
             if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
               offX = clamp(offX - dx, 0, Math.max(0, contentW + pad * 2 - vw));
               offY = clamp(offY - dy, 0, Math.max(0, contentH - vh));
@@ -662,6 +721,15 @@ public class PdfScroll extends View {
           tracker.computeCurrentVelocity(1000);
           int vy = (int) -tracker.getYVelocity(activeId);
           int vx = (int) -tracker.getXVelocity(activeId);
+          if (flipDrag) {
+            boolean forward = dragDir > 0;
+            float fingerV = -vx;                       // + = finger moving right
+            boolean flick = forward ? fingerV > 700 : fingerV < -700;
+            boolean back = forward ? fingerV < -700 : fingerV > 700;
+            finishFlip(!back && (flipT > 0.4f || flick) && e.getActionMasked() != MotionEvent.ACTION_CANCEL);
+            dragging = false; activeId = -1;
+            return true;
+          }
           if (book && zoom < 1.3f) {
             int next = current;
             int stp = spread ? 2 : 1;
