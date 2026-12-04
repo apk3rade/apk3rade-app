@@ -200,7 +200,7 @@ final class Acct {
 
   // ---------- in-store purchase ----------
   static final class Method { String id = "", label = "", account = "", holder = ""; }
-  static final class Req { String status = "", note = "", method = "", reference = "", slug = "", name = ""; }
+  static final class Req { String status = "", note = "", method = "", reference = "", slug = "", name = "", date = "", amount = "", currency = ""; }
   static final class Purchase {
     String slug = "", name = "", icon = "", version = "", reason = "", instructions = "", currency = "";
     double amount; boolean available, loggedIn, owned;
@@ -219,6 +219,9 @@ final class Acct {
     r.reference = o.optString("reference", "").trim();
     r.slug = o.optString("slug", o.optString("app_slug", "")).trim();
     r.name = o.optString("name", "").trim();
+    r.date = o.optString("created_at", "").trim();
+    r.amount = o.isNull("amount") ? "" : o.optString("amount", "").trim();
+    r.currency = o.isNull("currency") ? "" : o.optString("currency", "").trim();
     return r.status.isEmpty() ? null : r;
   }
 

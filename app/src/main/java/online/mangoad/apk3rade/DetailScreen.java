@@ -157,11 +157,17 @@ final class DetailScreen extends Screen {
     });
   }
   View ownedCard(Context c) {
-    LinearLayout b = U.col(c);
+    LinearLayout b = U.row(c); b.setGravity(Gravity.CENTER_VERTICAL);
     b.setPadding(T.dp(c, 16), T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
     b.setBackground(U.bg(c, T.surface, 16, T.success));
-    b.addView(U.tv(c, "النسخة دي مفعّلة على حسابك", 15, T.text, 700, 22));
-    b.addView(U.caption(c, "اشتريتها من المتجر، فالتحميل مفتوح لحسابك."), U.lpm(-1, -2, 4));
+    FrameLayout d = new FrameLayout(c); d.setBackground(U.bg(c, T.success, 999, 0));
+    d.addView(U.icon(c, R.drawable.ic_check, 0xFFFFFFFF, 16), new FrameLayout.LayoutParams(T.dp(c, 16), T.dp(c, 16), Gravity.CENTER));
+    b.addView(d, new LinearLayout.LayoutParams(T.dp(c, 32), T.dp(c, 32)));
+    LinearLayout m = U.col(c); m.setPadding(T.dp(c, 12), 0, 0, 0);
+    m.addView(U.tv(c, "النسخة دي بتاعتك", 15.5f, T.text, 700, 22));
+    m.addView(U.caption(c, "مفعّلة على حسابك، والتحميل مفتوح."), U.lpm(-1, -2, 2));
+    b.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+    b.setContentDescription("النسخة دي بتاعتك. مفعّلة على حسابك والتحميل مفتوح.");
     return b;
   }
   /** Buy only when the store says it is open for this app and the account does not own it. */
@@ -170,25 +176,31 @@ final class DetailScreen extends Screen {
     boolean pend = pi.pending();
     if (!pend && !pi.canBuy()) return null;
     LinearLayout b = U.col(c);
-    b.setPadding(T.dp(c, 16), T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
-    b.setBackground(U.bg(c, T.surface, 16, pend ? T.warning : T.line));
+    b.setPadding(T.dp(c, 16), T.dp(c, 16), T.dp(c, 16), T.dp(c, 16));
+    b.setBackground(U.bg(c, T.surface, 16, pend ? T.warning : T.primary));
     if (pend) {
-      b.addView(U.tv(c, "طلب الشراء قيد المراجعة", 15, T.text, 700, 22));
-      b.addView(U.caption(c, "هنفعّل النسخة على حسابك أول ما نراجع التحويل."), U.lpm(-1, -2, 4));
-      b.addView(U.button(c, "متابعة الطلب", 1, true, v -> a.push(new PurchaseScreen(slug, item.name, pi, () -> loadPurchase()))), U.lpm(-2, -2, 12));
+      LinearLayout t = U.row(c); t.setGravity(Gravity.CENTER_VERTICAL);
+      t.addView(U.icon(c, R.drawable.ic_clock, T.warning, 20), new LinearLayout.LayoutParams(T.dp(c, 20), T.dp(c, 20)));
+      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); tp.setMarginStart(T.dp(c, 10));
+      t.addView(U.tv(c, "طلب شرائك بيتراجع", 15.5f, T.text, 700, 22), tp);
+      b.addView(t);
+      b.addView(U.caption(c, "أول ما نراجع التحويل هنفعّل النسخة على حسابك."), U.lpm(-1, -2, 4));
+      b.addView(U.button(c, "شوف حالة الطلب", 1, false, v -> a.push(new PurchaseScreen(slug, item.name, pi, () -> loadPurchase()))), U.lpm(-1, T.dp(c, 48), 12));
       return b;
     }
-    if (pi.request != null && "rejected".equals(pi.request.status)) {
-      b.addView(U.tv(c, "طلبك السابق اترفض", 14, T.danger, 700, 20));
+    boolean rej = pi.request != null && "rejected".equals(pi.request.status);
+    if (rej) {
+      b.addView(U.tv(c, "طلبك اللي فات اترفض", 14, T.danger, 700, 20));
       if (!pi.request.note.isEmpty()) b.addView(U.caption(c, pi.request.note), U.lpm(-1, -2, 2));
     }
-    LinearLayout r = U.row(c); r.setGravity(Gravity.CENTER_VERTICAL);
-    LinearLayout m = U.col(c);
-    m.addView(U.tv(c, "اشتري النسخة دي", 15, T.text, 700, 22));
-    m.addView(U.tv(c, Acct.price(pi.amount, pi.currency), 19, T.primary, 700, 26), U.lpm(-2, -2, 2));
-    r.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
-    r.addView(U.button(c, "شراء", 0, true, v -> buy()));
-    if (pi.request != null && "rejected".equals(pi.request.status)) b.addView(r, U.lpm(-1, -2, 10)); else b.addView(r);
+    LinearLayout top = U.row(c); top.setGravity(Gravity.CENTER_VERTICAL);
+    top.addView(U.tv(c, "اشتري النسخة الكاملة", 16, T.text, 700, 23), new LinearLayout.LayoutParams(0, -2, 1));
+    top.addView(U.tv(c, Acct.price(pi.amount, pi.currency), 20, T.primary, 700, 28));
+    b.addView(top, rej ? U.lpm(-1, -2, 10) : U.lp(-1, -2));
+    b.addView(U.caption(c, "تحويل من موبايلك في 3 خطوات، وإحنا نفعّلها لك بعد ما نراجع التحويل."), U.lpm(-1, -2, 4));
+    TextView buy = U.button(c, "اشتري دلوقتي · " + Acct.price(pi.amount, pi.currency), 0, false, v -> buy());
+    buy.setContentDescription("شراء النسخة بسعر " + Acct.price(pi.amount, pi.currency));
+    b.addView(buy, U.lpm(-1, T.dp(c, 50), 14));
     return b;
   }
   void buy() {

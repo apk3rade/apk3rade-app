@@ -29,9 +29,10 @@ public class VisualTest {
     Net.writeFile(new File(Net.apiDir, Net.hash(Api.uApp("com.mrtl.app"))), res("app").getBytes("UTF-8"));
   }
   static void settle(int ms) throws Exception { for (int i = 0; i < ms / 100; i++) { ShadowLooper.idleMainLooper(); Thread.sleep(100); } ShadowLooper.idleMainLooper(); }
-  static void shot(MainActivity a, String name) throws Exception {
+  static void shot(MainActivity a, String name) throws Exception { shot(a, name, 780, 1688); }
+  static void shot(MainActivity a, String name, int w, int h) throws Exception {
     settle(600);
-    View d = a.getWindow().getDecorView(); int w = 780, h = 1688;
+    View d = a.getWindow().getDecorView();
     d.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); d.layout(0, 0, w, h);
     Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); d.draw(new Canvas(b));
     File o = new File("/tmp/vis/" + name + ".png"); o.getParentFile().mkdirs(); try (FileOutputStream f = new FileOutputStream(o)) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
@@ -70,16 +71,21 @@ public class VisualTest {
       ds.pi = fix("{\"status\":\"pending\"}", false); ds.render(); settle(300); shot(a, s + "-buy-detail-pending");
       ds.pi = fix("null", true); ds.render(); settle(300); shot(a, s + "-buy-detail-owned");
       PurchaseScreen ps = new PurchaseScreen("online.mangoad.mangopdf.gold", "Mango PDF Gold", fix("null", false), null); a.push(ps); settle(500); shot(a, s + "-buy-form-empty");
-      ps.method = ps.info.methods.get(0); ps.refText = "TX123456789"; File pf = new File("/tmp/proof_test.png");
+      ps.method = ps.info.methods.get(0); ps.copied = true; ps.refText = "TX123456789"; File pf = new File("/tmp/proof_test.png");
       ps.picked(android.net.Uri.fromFile(pf)); settle(300); shot(a, s + "-buy-form-filled");
-      ps.refText = "ab"; ps.submit(); settle(200); shot(a, s + "-buy-form-error");
+      shot(a, s + "-buy-form-tall", 780, 2900);
+      ps.refText = "ab"; ps.paint(); settle(200); shot(a, s + "-buy-form-short");
+      ps.refText = "TX123456789"; ps.sending = true; ps.paint(); settle(200); shot(a, s + "-buy-form-sending"); ps.sending = false;
+      ps.proof = null; ps.thumb = null; ps.refText = "ab"; ps.submit(); settle(200); shot(a, s + "-buy-form-error");
+      ps.proof = Net.readFile(new File("/tmp/proof_test.png"));
       ps.info = fix("{\"status\":\"pending\"}", false); ps.paint(); settle(300); shot(a, s + "-buy-pending");
       ps.info = fix("{\"status\":\"rejected\",\"admin_note\":\"الإيصال غير واضح، ارفع صورة أوضح\"}", false); ps.paint(); settle(300); shot(a, s + "-buy-rejected");
       ps.info = fix("{\"status\":\"approved\"}", true); ps.paint(); settle(300); shot(a, s + "-buy-approved");
       a.stack.clear(); a.tab(0); try { MoreScreen ms = new MoreScreen(); ms.a = a; ms.create(); } catch (Throwable t) { t.printStackTrace(System.out); } a.tabs[3] = a.mk(new MoreScreen()); a.tab(3); settle(600); for (org.robolectric.shadows.ShadowLog.LogItem li : org.robolectric.shadows.ShadowLog.getLogs()) if ("EBEK".equals(li.tag) && li.throwable != null) li.throwable.printStackTrace(System.out); shot(a, s + "-more-purchases");
       PurchasesScreen pu = new PurchasesScreen(); a.push(pu); settle(300);
+      pu.owned = new java.util.ArrayList<>(); pu.reqs = new java.util.ArrayList<>(); pu.done = true; pu.paint(); settle(300); shot(a, s + "-purchases-empty");
       pu.owned = new java.util.ArrayList<>(); pu.owned.add(new String[]{"online.mangoad.mangopdf.gold", "Mango PDF Gold", "", ""});
-      pu.reqs = new java.util.ArrayList<>(); Acct.Req q = new Acct.Req(); q.status = "rejected"; q.slug = "online.mangoad.mangopdf.gold"; q.name = "Mango PDF Gold"; q.note = "الإيصال غير واضح"; pu.reqs.add(q); pu.done = true; pu.paint(); settle(300); shot(a, s + "-purchases");
+      pu.reqs = new java.util.ArrayList<>(); Acct.Req q = new Acct.Req(); q.status = "rejected"; q.slug = "online.mangoad.mangopdf.gold"; q.name = "Mango PDF Gold"; q.amount = "150.00"; q.currency = "EGP"; q.date = "2026-12-04T04:22:12-05:00"; q.note = "الإيصال غير واضح"; pu.reqs.add(q); Acct.Req q2 = new Acct.Req(); q2.status = "pending"; q2.slug = "online.mangoad.nahw"; q2.name = "نحو الإعدادية"; q2.amount = "75.00"; q2.currency = "EGP"; q2.date = "2026-12-05T09:00:00+02:00"; pu.reqs.add(q2); pu.done = true; pu.paint(); settle(300); shot(a, s + "-purchases");
       a.stack.clear(); Acct.user = null;
     }
   }
@@ -104,6 +110,16 @@ public class VisualTest {
     System.out.println("MP resp=" + r + " ct=" + hdr[0] + " xrw=" + hdr[1] + " bytes=" + got[0].length);
     for (String n : new String[]{"slug", "method", "reference", "proof"}) System.out.println("MP field " + n + " " + body.contains("name=\"" + n + "\""));
     System.out.println("MP png bytes inside=" + (body.contains("\u0089PNG")) + " filename=" + body.contains("filename=\"proof.png\"") + " ctype=" + body.contains("Content-Type: image/png"));
+  }
+  @Test @Config(sdk = 34, application = App.class, qualifiers = "w320dp-h568dp-xhdpi") public void purchaseSmall() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    org.robolectric.RuntimeEnvironment.setFontScale(1.3f);
+    MainActivity a = open(2, 0); settle(900); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+    Acct.user = new Acct.User(); Acct.user.id = 1; Acct.user.name = "تجربة";
+    PurchaseScreen ps = new PurchaseScreen("online.mangoad.mangopdf.gold", "Mango PDF Gold", fix("null", false), null); a.push(ps); settle(500); shot(a, "small-buy-form", 640, 1136);
+    ps.copied = true; ps.refText = "TX123456789"; ps.picked(android.net.Uri.fromFile(new File("/tmp/proof_test.png"))); settle(300); shot(a, "small-buy-form-filled", 640, 1136);
+    ps.info = fix("{\"status\":\"pending\"}", false); ps.paint(); settle(300); shot(a, "small-buy-pending", 640, 1136);
+    Acct.user = null;
   }
   @Test public void liveshape() throws Exception {
     android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Net.init(c);
