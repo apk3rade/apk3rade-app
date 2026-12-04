@@ -23,6 +23,9 @@ public final class Thumbs {
   private static final ExecutorService pool = Executors.newSingleThreadExecutor();
   private static final Handler ui = new Handler(Looper.getMainLooper());
 
+  /** Weak phones keep a small thumbnail memory cache. */
+  public static void light(Context c) { if (Ui.lowRam(c)) mem.trimToSize(4 * 1024 * 1024); }
+
   static File file(Context c, String id, int page, int w) {
     return new File(Files.thumbs(c), id + "-" + page + "-" + w + ".png");
   }

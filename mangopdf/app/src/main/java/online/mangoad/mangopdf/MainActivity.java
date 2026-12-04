@@ -149,7 +149,9 @@ public class MainActivity extends BaseActivity {
     tHead.addView(all);
     content.addView(tHead);
     content.addView(Ui.gap(this, 10));
-    content.addView(toolsGrid());
+    View grid = toolsGrid();
+    Ui.appear(grid);
+    content.addView(grid);
     content.addView(Ui.gap(this, 22));
 
     if (!Gold.unlocked()) content.addView(goldCard());
@@ -282,7 +284,9 @@ public class MainActivity extends BaseActivity {
     }
     int shown = Math.min(4, items.size());
     for (int i = 0; i < shown; i++) {
-      recentsBox.addView(recentRow(items.get(i)));
+      View rr = recentRow(items.get(i));
+      if (i == 0) Ui.appear(rr);
+      recentsBox.addView(rr);
       if (i < shown - 1) recentsBox.addView(Ui.divider(this, 66));
     }
   }

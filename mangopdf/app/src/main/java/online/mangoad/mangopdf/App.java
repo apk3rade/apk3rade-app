@@ -8,5 +8,6 @@ public class App extends Application {
     super.onCreate();
     try { com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext()); } catch (Throwable t) { android.util.Log.w("MangoPDF", "pdfbox init", t); }
     Theme.apply(this);
+    Thumbs.light(this);
   }
 }

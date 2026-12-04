@@ -170,7 +170,7 @@ public class PdfScroll extends View {
   private final GestureDetector tapDetector;
   private final OverScroller fling;
   private VelocityTracker tracker;
-  private float lastX, lastY;
+  private float lastX, lastY, downX;
   private int activeId = -1;
   private boolean dragging;
   private L listener;
@@ -231,6 +231,7 @@ public class PdfScroll extends View {
     }
     zoom = 1f;
     cache.evictAll();
+    if (Ui.lowRam(getContext())) cache.trimToSize(12 * 1024);   // weak phones keep few rendered pages
     reflow();
     scrollToPage(0);
     if (listener != null && count > 0) listener.onPage(0, count);
@@ -632,7 +633,7 @@ public class PdfScroll extends View {
       case MotionEvent.ACTION_DOWN:
         fling.abortAnimation();
         activeId = e.getPointerId(0);
-        lastX = e.getX(); lastY = e.getY();
+        lastX = e.getX(); lastY = e.getY(); downX = lastX;
         dragging = true;
         break;
       case MotionEvent.ACTION_POINTER_DOWN:
@@ -649,7 +650,7 @@ public class PdfScroll extends View {
               offX = clamp(offX - dx, 0, Math.max(0, contentW + pad * 2 - vw));
               offY = clamp(offY - dy, 0, Math.max(0, contentH - vh));
               invalidate();
-              reportPage();
+              if (!book) reportPage();   // in book mode the page only changes through snapTo
             }
           }
         }
@@ -664,7 +665,13 @@ public class PdfScroll extends View {
           if (book && zoom < 1.3f) {
             int next = current;
             int stp = spread ? 2 : 1;
-            if (vy > 700) next = current + stp; else if (vy < -700) next = current - stp;
+            // An Arabic book turns rightward: swipe right = next page, swipe left = back.
+            // vx is the finger's velocity negated, so a rightward swipe has vx < 0.
+            float dragX = e.getX() - downX;
+            if (vx < -700 || dragX > vw * 0.18f) next = current + stp;
+            else if (vx > 700 || dragX < -vw * 0.18f) next = current - stp;
+            else if (vy > 700) next = current + stp;
+            else if (vy < -700) next = current - stp;
             else { float mid = offY + vh / 2f; for (int i = 0; i < count; i++) if (top[i] <= mid) next = i; }
             snapTo(next);
             dragging = false; activeId = -1;

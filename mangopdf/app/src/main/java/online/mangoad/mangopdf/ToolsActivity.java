@@ -113,6 +113,8 @@ public class ToolsActivity extends BaseActivity {
     return wrap;
   }
 
+  private int shown;
+
   private View row(int icon, String title, String sub, boolean gold, View.OnClickListener l) {
     LinearLayout r = Ui.row(this);
     r.setPadding(Theme.dp(this, 12), Theme.dp(this, 12), Theme.dp(this, 12), Theme.dp(this, 12));
@@ -134,6 +136,7 @@ public class ToolsActivity extends BaseActivity {
     r.setOnClickListener(l);
     Ui.press(r);
     Ui.ripple(r, Theme.tint);
+    if (shown < 8) Ui.appear(r, shown++ * 24L);   // a light stagger for the first screenful, then plain
     LinearLayout wrap = Ui.col(this);
     wrap.addView(r);
     wrap.addView(Ui.gap(this, 8));

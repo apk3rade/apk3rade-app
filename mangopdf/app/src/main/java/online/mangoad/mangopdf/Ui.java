@@ -45,8 +45,28 @@ public final class Ui {
   public static void ripple(View v, int color) {
     v.setBackground(new RippleDrawable(ColorStateList.valueOf(color), v.getBackground(), null));
   }
+  private static int lowRam = -1;
+  /** True on Android Go-class and other memory-tight devices: fewer animations, smaller caches. */
+  public static boolean lowRam(Context c) {
+    if (lowRam >= 0) return lowRam == 1;
+    try {
+      android.app.ActivityManager am = (android.app.ActivityManager) c.getApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
+      lowRam = am != null && am.isLowRamDevice() ? 1 : 0;
+    } catch (Throwable t) { lowRam = 0; }
+    return lowRam == 1;
+  }
   public static boolean calm(Context c) {
-    try { return android.provider.Settings.Global.getFloat(c.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f; } catch (Throwable t) { return false; }
+    try { if (android.provider.Settings.Global.getFloat(c.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return true; } catch (Throwable t) { }
+    return lowRam(c);
+  }
+  /** Cheap entrance motion: a short rise-and-fade. Skipped where the user or the device wants calm. */
+  public static void appear(View v) { appear(v, 0); }
+  public static void appear(View v, long delayMs) {
+    if (calm(v.getContext())) return;
+    v.setAlpha(0f);
+    v.setTranslationY(Theme.dp(v.getContext(), 10));
+    v.animate().alpha(1f).translationY(0f).setDuration(180).setStartDelay(delayMs)
+        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
   }
   public static <V extends View> V press(V v) {
     v.setOnTouchListener((x, e) -> {

@@ -5,8 +5,8 @@ android {
   defaultConfig {
     minSdk 29
     targetSdk 35
-    versionCode 9
-    versionName '1.5.0'
+    versionCode 10
+    versionName '1.5.1'
     resourceConfigurations += ['ar']
   }
   flavorDimensions 'tier'
@@ -31,10 +31,14 @@ android {
     keyPassword System.getenv('KS_PASS')
   } }
   buildTypes { release {
-    minifyEnabled false
-    shrinkResources false
+    minifyEnabled true
+    shrinkResources true
+    proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
     signingConfig signingConfigs.release
   } }
+  // Post-quantum crypto tables (Picnic/SIKE) ship inside Bouncy Castle but no PDF flow uses them:
+  // 8 MB of dead weight out of every APK.
+  packagingOptions { excludes += ['org/bouncycastle/pqc/**'] }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
   buildFeatures { buildConfig true }
   testOptions { unitTests { includeAndroidResources = true } }
