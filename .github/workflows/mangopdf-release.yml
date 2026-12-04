@@ -41,7 +41,7 @@ jobs:
           cp mangopdf/app/build/outputs/apk/lite/release/app-lite-release.apk "mangopdf_lite_${VER}.apk"
           cp mangopdf/app/build/outputs/apk/gold/release/app-gold-release.apk "mangopdf_gold_${VER}.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          WANT="9c6502bb3d49799d5942ebff89641d172574a9e08d646b7e5c90df4a17e962ec"
+          WANT="7fe65ad9c800630e77ff2756e834004e844ae52d1666218ceaaaf2a4ead22779"
           for f in mangopdf_lite_*.apk mangopdf_gold_*.apk; do
             CERT=$("$APKSIGNER" verify --print-certs "$f" | grep 'SHA-256 digest' | head -1 | awk '{print $NF}')
             echo "$f signed by $CERT"
@@ -53,9 +53,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#mangopdf-v}"
-          gh release create "$GITHUB_REF_NAME" "mangopdf_lite_${VER}.apk" \
+          gh release create "$GITHUB_REF_NAME" "mangopdf_lite_${VER}.apk" --latest=false \
             --title "Mango PDF ${VER}" \
-            --notes "Mango PDF ${VER}: 25 features free and 25 in the Gold version. This asset is the free (Lite) APK."
+            --notes "Mango PDF ${VER}: 25 features free and 25 in the Gold version. This asset is the free (Lite) APK. The signing key changed in this version, so uninstall any 1.0.x copy before installing it."
       - name: Keep the Gold APK as a draft, for the store only
         env:
           GH_TOKEN: ${{ github.token }}
