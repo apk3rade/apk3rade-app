@@ -54,6 +54,36 @@ public class VisualTest {
       ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, s + "-inter-open");
     }
   }
+  static Ext.Item ext(String id, String name, String ver, long size, String... perms) { Ext.Item x = new Ext.Item(); x.id = id; x.name = name; x.version = ver; x.size = size; x.cgx = "https://github.com/apk3rade/x/releases/download/comango-extensions-v1/" + id + ".cgx"; x.minBrowser = "1.0"; x.perms = new ArrayList<>(Arrays.asList(perms)); return x; }
+  /** 3.5.0 pass. All data here is FIXTURE data (names from the brief; versions, sizes, permissions, posts and ads invented for layout only). */
+  @Test public void v35() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    Acct.Ad ad = new Acct.Ad(); ad.id = 2; ad.title = "اختبار إعلان ملء الشاشة"; ad.image = "https://apk3rade.mangoad.online/assets/img/mangopdf-lite-6-store-banner.webp"; ad.url = "https://apk3rade.mangoad.online/"; ad.seconds = 5;
+    List<Ext.Item> exts = new ArrayList<>(Arrays.asList(ext("com.comango.reader", "Reader", "1.0.0", 48200, "activeTab", "storage"), ext("com.comango.ytplus", "YouTube Plus", "1.0.0", 91300, "activeTab")));
+    List<Blog.Post> posts = new ArrayList<>(); String[][] ps = {{"1", "كيف تختار تطبيقاً آمناً قبل التحميل", "خمس علامات بسيطة تفرّق بين التطبيق الموثوق وغيره، وما يجب فحصه قبل أن تضغط تثبيت.", "أمان", "2026-12-03", "4"}, {"2", "شرح تثبيت ملفات APK خطوة بخطوة", "من تفعيل التثبيت من مصادر خارجية إلى أول فتح للتطبيق.", "شروحات", "2026-11-28", "6"}, {"3", "أفضل أدوات الإنتاجية على أندرويد", "مجموعة تطبيقات خفيفة تجعل يومك أسهل.", "مراجعات", "2026-11-20", "3"}};
+    for (String[] q : ps) { Blog.Post p = new Blog.Post(); p.id = q[0]; p.title = q[1]; p.excerpt = q[2]; p.category = q[3]; p.publishedAt = q[4]; p.minutes = Integer.parseInt(q[5]); p.cover = q[0].equals("3") ? "" : "https://apk3rade.mangoad.online/blog-cover-" + q[0] + ".jpg"; posts.add(p); }
+    Blog.Post full = posts.get(0); String[][] bl = {{"p", "قبل أن تحمّل أي تطبيق من خارج المتجر الرسمي، اسأل نفسك أين تأتي الملفات، ومن يقف خلفها."}, {"h2", "ابدأ بالمصدر"}, {"p", "المصدر الذي يعرض اسم المطوّر وتاريخ التحديث وتقييمات حقيقية أفضل من صفحة بلا تفاصيل."}, {"ul", "راجع اسم الحزمة|اقرأ الأذونات المطلوبة|قارن حجم الملف بالمتوقع"}, {"quote", "الأذونات التي لا يحتاجها التطبيق علامة تستحق التوقف."}, {"h3", "بعد التحميل"}, {"p", "افتح الإعدادات وراجع الأذونات بعد أول تشغيل."}};
+    for (String[] q : bl) { Blog.Block b = new Blog.Block(); b.type = q[0]; if (q[0].equals("ul")) b.items = new ArrayList<>(Arrays.asList(q[1].split("\\|"))); else b.text = q[1]; full.body.add(b); }
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      for (int big = 0; big < 2; big++) {
+        org.robolectric.RuntimeEnvironment.setFontScale(big == 1 ? 2.0f : 1.0f); String z = big == 1 ? "200" : "100";
+        MainActivity a = open(th, 0); settle(900); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+        Net.writeFile(new File(Net.imgDir, Net.hash(ad.image)), Net.readFile(new File("/tmp/adimg.webp")));
+        for (Blog.Post p : posts) if (!p.cover.isEmpty()) Net.writeFile(new File(Net.imgDir, Net.hash(p.cover)), Net.readFile(new File("/tmp/adimg.webp")));
+        Ext.cache = exts; exts.get(0).icon = "https://apk3rade.mangoad.online/ext/reader.png"; exts.get(1).icon = "https://apk3rade.mangoad.online/ext/ytplus.png";
+        Net.writeFile(new File(Net.imgDir, Net.hash(exts.get(0).icon)), Net.readFile(new File("/downloads/reader-512-c88205ec.png"))); Net.writeFile(new File(Net.imgDir, Net.hash(exts.get(1).icon)), Net.readFile(new File("/downloads/ytplus-512-f4611093.png")));
+        if (big == 0) { HomeScreen hs = (HomeScreen) a.tabs[0]; AdSlot.fill(a, (android.widget.FrameLayout) hs.banner, ad); settle(500); shot(a, "n-" + s + "-banner");
+          Interstitial.show(a, ad); settle(1300); shot(a, "n-" + s + "-inter-locked"); ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, "n-" + s + "-inter-open"); a.shell.removeViewAt(a.shell.getChildCount() - 1); }
+        a.push(new ExtensionsScreen(exts, false)); settle(700); shot(a, "n-" + s + z + "-ext-nocomango");
+        if (big == 0) { a.pop(); a.push(new ExtensionsScreen(exts, true)); settle(700); shot(a, "n-" + s + z + "-ext-installed"); }
+        a.push(new BlogScreen(posts)); settle(700); shot(a, "n-" + s + z + "-bloglist");
+        a.push(new BlogPostScreen(full)); settle(700); shot(a, "n-" + s + z + "-blogpost");
+        if (big == 0) { a.pop(); a.pop(); a.pop(); a.tab(3); settle(700); shot(a, "n-" + s + "-more"); }
+      }
+    }
+    org.robolectric.RuntimeEnvironment.setFontScale(1.0f);
+  }
   static final String FIX_INFO = "{\"app\":{\"slug\":\"online.mangoad.mangopdf.gold\",\"name\":\"Mango PDF Gold\",\"icon_url\":\"https://apk3rade.mangoad.online/assets/img/mangopdf-gold-icon.webp\",\"version\":\"1.2.0\"},\"available\":true,\"reason\":\"\",\"price\":{\"amount\":\"150.00\",\"currency\":\"EGP\"},\"logged_in\":true,\"owned\":false,\"request\":%REQ%,\"methods\":[{\"id\":\"vodafone_cash\",\"label\":\"فودافون كاش\",\"account\":\"01000000000\",\"holder\":\"اسم صاحب الحساب\"},{\"id\":\"instapay\",\"label\":\"إنستا باي\",\"account\":\"test@instapay\",\"holder\":\"اسم صاحب الحساب\"}],\"instructions\":\"حوّل المبلغ ثم اكتب رقم العملية وارفع صورة الإيصال.\"}";
   static Acct.Purchase fix(String req, boolean owned) throws Exception {
     org.json.JSONObject o = new org.json.JSONObject(FIX_INFO.replace("%REQ%", req)); o.put("owned", owned); return Acct.purchase(o);

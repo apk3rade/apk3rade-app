@@ -32,6 +32,10 @@ final class MoreScreen extends Screen {
     label(col, "الحساب");
     LinearLayout g0 = group(c);
     g0.addView(accountRow(c)); col.addView(g0, U.lp(-1, -2));
+    // Comango extensions: the entry exists only while the index answers with at least one extension
+    final LinearLayout extSlot = U.col(c); col.addView(extSlot, U.lp(-1, -2));
+    java.util.List<Ext.Item> have = Ext.cache; if (have != null && !have.isEmpty()) showExt(extSlot, c);
+    else Ext.load(new Net.Cb<java.util.List<Ext.Item>>() { public void ok(java.util.List<Ext.Item> l) { if (!l.isEmpty() && extSlot.getChildCount() == 0) showExt(extSlot, c); } public void fail(String e) { } });
     label(col, "المظهر");
     LinearLayout seg = U.row(c); seg.setBackground(U.bg(c, T.elevated, 12, 0)); seg.setPadding(T.dp(c, 3), T.dp(c, 3), T.dp(c, 3), T.dp(c, 3));
     String[] names = {"تلقائي", "فاتح", "داكن"}; int cur = T.p(c).getInt("theme", 0);
@@ -54,7 +58,7 @@ final class MoreScreen extends Screen {
     LinearLayout g2 = group(c);
     g2.addView(link(R.drawable.ic_globe, "زيارة الموقع", () -> a.push(new WebScreen("إيبك عربي", Net.HOME)))); g2.addView(U.divider(c, 16));
     g2.addView(link(R.drawable.ic_info, "الأسئلة الشائعة", () -> a.push(new WebScreen("الأسئلة الشائعة", Net.HOME + "faq")))); g2.addView(U.divider(c, 16));
-    g2.addView(link(R.drawable.ic_globe, "المدونة", () -> a.push(new WebScreen("المدونة", Net.HOME + "blog")))); g2.addView(U.divider(c, 16));
+    g2.addView(link(R.drawable.ic_globe, "المدونة", () -> a.push(new BlogScreen()))); g2.addView(U.divider(c, 16));
     g2.addView(link(R.drawable.ic_chat, "تواصل معنا", () -> a.push(new WebScreen("تواصل معنا", Net.HOME + "contact")))); g2.addView(U.divider(c, 16));
     g2.addView(link(R.drawable.ic_share, "شارك التطبيق مع أصدقائك", () -> { try { Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "حمّل إيبك عربي، متجر التطبيقات العربي\n" + Net.HOME); a.startActivity(Intent.createChooser(i, "مشاركة")); } catch (Throwable t) { } })); g2.addView(U.divider(c, 16));
     g2.addView(link(R.drawable.ic_star, "قيّم التطبيق", () -> a.push(new DetailScreen(a.getPackageName(), null))));
@@ -111,6 +115,10 @@ final class MoreScreen extends Screen {
   String cacheSize() {
     long n = 0; for (File d : new File[]{Net.apiDir, Net.imgDir}) { File[] l = d == null ? null : d.listFiles(); if (l != null) for (File x : l) n += x.length(); }
     return n < 100 * 1024 ? "0 ميجا" : Fmt.mega(n / 1048576.0);
+  }
+  void showExt(LinearLayout slot, Context c) {
+    label(slot, "الإضافات"); LinearLayout g = group(c);
+    g.addView(link(R.drawable.ic_cube, "إضافات كومانجو", () -> a.push(new ExtensionsScreen()))); slot.addView(g, U.lp(-1, -2));
   }
   void label(LinearLayout col, String s) { TextView t = U.tv(a, s, 13, T.muted, 500, 18); t.setPadding(T.dp(a, 4), 0, 0, T.dp(a, 8)); col.addView(t, U.lpm(-2, -2, 20)); }
   LinearLayout group(Context c) { LinearLayout g = U.col(c); g.setBackground(U.bg(c, T.surface, 16, T.line)); Cards.round(g, 16); return g; }

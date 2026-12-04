@@ -23,32 +23,33 @@ final class AdSlot {
       public void ok(java.util.List<Acct.Ad> list) {
         if (list == null || list.isEmpty()) { holder.setVisibility(View.GONE); return; }
         Acct.Ad ad = list.get(0);
-        holder.removeAllViews();
-        FrameLayout card = new FrameLayout(c);
-        card.setBackground(U.bg(c, T.surface, 16, T.line)); Cards.round(card, 16);
-        ImageView im = new ImageView(c); im.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Net.image(im, ad.image, 1200);
-        int h = T.dp(c, 104);
-        card.addView(im, new FrameLayout.LayoutParams(-1, h));
-        TextView tag = U.tv(c, "إعلان", 10.5f, 0xFFFFFFFF, 600);
-        tag.setPadding(T.dp(c, 7), T.dp(c, 2), T.dp(c, 7), T.dp(c, 2));
-        tag.setBackground(U.bg(c, 0x99000000, 6, 0));
-        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); tp.setMargins(T.dp(c, 8), T.dp(c, 8), 0, 0);
-        card.addView(tag, tp);
-        card.setOnClickListener(v -> {
-          Acct.adClick(ad.id);
-          try {
-            if (Net.trusted(ad.url)) a.push(new WebScreen(ad.title.isEmpty() ? "إعلان" : ad.title, ad.url));
-            else a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ad.url)));
-          } catch (Throwable t) { }
-        });
-        U.press(card);
-        holder.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        holder.setVisibility(View.VISIBLE);
+        fill(a, holder, ad);
         Acct.adView(ad.id);
       }
       public void fail(String e) { holder.setVisibility(View.GONE); }
     });
     return holder;
+  }
+  /** Flat card: the creative, then one quiet caption row with the ad's own title and a plain "إعلان" label, so the ad never reads as content. */
+  static void fill(final MainActivity a, FrameLayout holder, final Acct.Ad ad) {
+    final Context c = a; holder.removeAllViews();
+    LinearLayout card = U.col(c); card.setBackground(U.bg(c, T.surface, 16, T.line)); Cards.round(card, 16);
+    ImageView im = new ImageView(c); im.setScaleType(ImageView.ScaleType.CENTER_CROP); im.setBackgroundColor(T.elevated);
+    Net.image(im, ad.image, 1200);
+    card.addView(im, new LinearLayout.LayoutParams(-1, T.dp(c, 104)));
+    LinearLayout cap = U.row(c); cap.setPadding(T.dp(c, 12), T.dp(c, 8), T.dp(c, 12), T.dp(c, 8)); cap.setMinimumHeight(T.dp(c, 40));
+    TextView t = U.tv(c, ad.title.isEmpty() ? "" : ad.title, 13.5f, T.text, 600, 20); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END);
+    cap.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView tag = U.tv(c, "إعلان", 11.5f, T.muted, 600, 16); tag.setPadding(T.dp(c, 8), T.dp(c, 2), T.dp(c, 8), T.dp(c, 2)); tag.setBackground(U.bg(c, T.elevated, 999, 0));
+    cap.addView(tag); card.addView(cap);
+    card.setContentDescription("إعلان" + (ad.title.isEmpty() ? "" : ": " + ad.title));
+    card.setOnClickListener(v -> {
+      Acct.adClick(ad.id);
+      try {
+        if (Net.trusted(ad.url)) a.push(new WebScreen(ad.title.isEmpty() ? "إعلان" : ad.title, ad.url));
+        else a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ad.url)));
+      } catch (Throwable x) { }
+    });
+    U.press(card); holder.addView(card, new FrameLayout.LayoutParams(-1, -2)); holder.setVisibility(View.VISIBLE);
   }
 }
