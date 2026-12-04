@@ -40,7 +40,7 @@ jobs:
           VER="${GITHUB_REF_NAME#browser-v}"
           cp browser/app/build/outputs/apk/release/app-release.apk "browser_${VER}.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          WANT="PIN_CERT_SHA256"
+          WANT="54b0c80ed2b5ade7543a59c7ed6fedb9ea6e3b61d6b5a85fa16df834704ba852"
           CERT=$("$APKSIGNER" verify --print-certs "browser_${VER}.apk" | grep 'SHA-256 digest' | head -1 | awk '{print $NF}')
           echo "browser_${VER}.apk signed by $CERT"
           if [ "$CERT" != "$WANT" ]; then echo "Wrong signing key."; exit 1; fi
