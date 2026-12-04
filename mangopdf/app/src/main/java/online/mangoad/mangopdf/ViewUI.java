@@ -337,6 +337,9 @@ public final class ViewUI {
     c.addView(row(a, R.drawable.ic_visibility, a.awakeOn() ? "إبقاء الشاشة مضاءة: مفعّل" : "إبقاء الشاشة مضاءة",
         v -> { d.dismiss(); awake(a); }));
     c.addView(row(a, R.drawable.ic_sync, "قفل الاتجاه", v -> { d.dismiss(); orient(a); }));
+    c.addView(row(a, R.drawable.ic_view_agenda, a.scroller().isBook() ? "إنهاء وضع الكتاب" : "وضع الكتاب",
+        v -> { d.dismiss(); boolean on = !a.scroller().isBook(); a.scroller().setBook(on);
+               Ui.toast(a, on ? "وضع الكتاب: اضغط حافة الصفحة أو اسحب لتقلب" : "عاد التمرير العادي"); }));
     c.addView(row(a, R.drawable.ic_layers, a.scroller().isSpread() ? "عرض صفحة واحدة" : "عرض صفحتين",
         v -> { d.dismiss(); spread(a); }));
     d.show();

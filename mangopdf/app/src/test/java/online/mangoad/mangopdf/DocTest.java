@@ -139,4 +139,43 @@ public class DocTest {
     assertEquals(n, t.length);
     assertTrue("last output page is the original first page: " + t[n - 1], has(t[n - 1], "مانجو"));
   }
+
+  @Test public void imagesBecomePages() throws Exception {
+    File a = out("i1.png"), b = out("i2.png");
+    for (File f : new File[]{a, b}) {
+      Bitmap bm = Bitmap.createBitmap(400, f == a ? 300 : 600, Bitmap.Config.ARGB_8888);
+      bm.eraseColor(0xFFFFAA00);
+      try (OutputStream o = new FileOutputStream(f)) { bm.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+    File pdf = out("img.pdf");
+    Ops.imagesToPdf(java.util.Arrays.asList(a, b), pdf, false);
+    assertEquals(2, Doc.meta(pdf, null).pages);
+    File pdf4 = out("img-a4.pdf");
+    Ops.imagesToPdf(java.util.Arrays.asList(a, b), pdf4, true);
+    Doc.Meta m = Doc.meta(pdf4, null);
+    assertEquals(842, Math.round(m.w[0]), 1);
+    assertEquals(595, Math.round(m.w[1]), 1);
+  }
+
+  @Test public void repairsATruncatedFile() throws Exception {
+    byte[] all = java.nio.file.Files.readAllBytes(sample.toPath());
+    File broken = out("broken.pdf");
+    // drop the xref table and trailer: the classic "cannot open" damage
+    java.nio.file.Files.write(broken.toPath(), java.util.Arrays.copyOf(all, all.length - 400));
+    File fixed = out("fixed.pdf");
+    int[] r = Ops.repair(broken, fixed);
+    assertTrue("rescued " + r[0], r[0] >= 1);
+    assertEquals(r[0], Doc.meta(fixed, null).pages);
+  }
+
+  @Test public void cleanDropsMetadata() throws Exception {
+    File f = out("with-meta.pdf");
+    Doc.setTitle(sample, f, "سري", null);
+    File c = out("clean.pdf");
+    Ops.clean(f, c);
+    assertEquals(6, Doc.meta(c, null).pages);
+    try (com.tom_roush.pdfbox.pdmodel.PDDocument d = Doc.open(c, null)) {
+      assertTrue(d.getDocumentInformation().getTitle() == null);
+    }
+  }
 }

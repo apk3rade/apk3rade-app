@@ -6,7 +6,8 @@ import java.util.List;
 /** The tool catalogue shown on the home screen. */
 public final class Tool {
   public static final int ORGANIZE = 1, MERGE = 2, SPLIT = 3, WATERMARK = 4, NUMBERS = 5,
-      PROTECT = 6, UNPROTECT = 7, COMPRESS = 8, IMAGES = 9, SIGN = 10;
+      PROTECT = 6, UNPROTECT = 7, COMPRESS = 8, IMAGES = 9, SIGN = 10,
+      IMG2PDF = 11, REPAIR = 12, CLEAN = 13;
 
   public final int id, icon;
   public final String name, desc;
@@ -18,6 +19,9 @@ public final class Tool {
 
   public static List<Tool> all() {
     List<Tool> l = new ArrayList<>();
+    l.add(new Tool(IMG2PDF, R.drawable.ic_image, "صور إلى PDF", "حوّل صورك إلى ملف PDF واحد", false));
+    l.add(new Tool(REPAIR, R.drawable.ic_handyman, "إصلاح ملف تالف", "أعد بناء ملف لا يُفتح أو يعطي خطأ", false));
+    l.add(new Tool(CLEAN, R.drawable.ic_delete_sweep, "تنظيف الملف", "احذف البيانات الخفية والتعليقات والأكواد", false));
     l.add(new Tool(ORGANIZE, R.drawable.ic_view_agenda, "تنظيم الصفحات", "دوّر، احذف، ورتّب الصفحات", false));
     l.add(new Tool(MERGE, R.drawable.ic_merge_type, "دمج ملفات", "اجمع ملفين أو أكثر في ملف واحد", false));
     l.add(new Tool(SPLIT, R.drawable.ic_content_cut, "تقسيم واستخراج", "خذ صفحات محددة في ملف جديد", false));

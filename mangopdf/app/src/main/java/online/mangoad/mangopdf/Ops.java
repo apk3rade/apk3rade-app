@@ -659,6 +659,109 @@ public final class Ops {
     return n;
   }
 
+  /** One image per page, in order. EXIF turns are honoured; a photo is never stretched. */
+  public static void imagesToPdf(List<File> imgs, File out, boolean a4) throws IOException {
+    try (PDDocument d = new PDDocument()) {
+      for (File f : imgs) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0) continue;
+        int s = 1;
+        while (Math.max(o.outWidth, o.outHeight) / s > 2600) s *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = s;
+        Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
+        if (b == null) continue;
+        int deg = 0;
+        try {
+          int ori = new android.media.ExifInterface(f.getPath()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+          deg = ori == 6 ? 90 : ori == 3 ? 180 : ori == 8 ? 270 : 0;
+        } catch (Throwable ignored) { }
+        if (deg != 0) {
+          android.graphics.Matrix m = new android.graphics.Matrix();
+          m.postRotate(deg);
+          Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+          if (r != b) { b.recycle(); b = r; }
+        }
+        float w = b.getWidth(), h = b.getHeight();
+        PDRectangle box;
+        if (a4) box = w > h ? new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth()) : PDRectangle.A4;
+        else { float k = 595f / Math.max(w, h) * 1.4f; box = new PDRectangle(w * k, h * k); }
+        PDPage p = new PDPage(box);
+        d.addPage(p);
+        float mg = a4 ? 24f : 0f;
+        float k = Math.min((box.getWidth() - mg * 2) / w, (box.getHeight() - mg * 2) / h);
+        PDImageXObject xo = com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory.createFromImage(d, b, 0.88f);
+        try (PDPageContentStream cs = new PDPageContentStream(d, p)) {
+          cs.drawImage(xo, (box.getWidth() - w * k) / 2f, (box.getHeight() - h * k) / 2f, w * k, h * k);
+        }
+        b.recycle();
+      }
+      if (d.getNumberOfPages() == 0) throw new IOException("لم أستطع قراءة أي صورة");
+      d.save(out);
+    }
+  }
+
+  /** Re-reads a damaged file page by page and writes a fresh one. Returns {rescued, lost}. */
+  public static int[] repair(File in, File out) throws IOException {
+    int ok = 0, bad = 0;
+    try (PDDocument src = Doc.open(in, null); PDDocument dst = new PDDocument()) {
+      int n = src.getNumberOfPages();
+      for (int i = 0; i < n; i++) {
+        try {
+          PDPage p = src.getPage(i);
+          p.getContents();
+          dst.importPage(p);
+          ok++;
+        } catch (Throwable t) { bad++; }
+      }
+      if (ok == 0) throw new IOException("لا توجد صفحات يمكن إنقاذها");
+      dst.getDocumentInformation().setTitle(src.getDocumentInformation().getTitle());
+      dst.save(out);
+    }
+    return new int[]{ok, bad};
+  }
+
+  /** Removes metadata, comments, scripts and auto-open actions. Returns how many things went. */
+  public static int clean(File in, File out) throws IOException {
+    int n = 0;
+    try (PDDocument d = Doc.open(in, null)) {
+      n += stripAnnotsKeepingForms(d);
+      com.tom_roush.pdfbox.pdmodel.PDDocumentInformation old = d.getDocumentInformation();
+      if (old != null && old.getCOSObject().size() > 0) { n += old.getCOSObject().size(); }
+      d.setDocumentInformation(new com.tom_roush.pdfbox.pdmodel.PDDocumentInformation());
+      com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog cat = d.getDocumentCatalog();
+      if (cat.getCOSObject().containsKey(COSName.METADATA)) { cat.getCOSObject().removeItem(COSName.METADATA); n++; }
+      if (cat.getCOSObject().containsKey(COSName.OPEN_ACTION)) { cat.getCOSObject().removeItem(COSName.OPEN_ACTION); n++; }
+      if (cat.getCOSObject().containsKey(COSName.AA)) { cat.getCOSObject().removeItem(COSName.AA); n++; }
+      if (cat.getCOSObject().containsKey(COSName.getPDFName("Names"))) {
+        try {
+          PDDocumentNameDictionary nm = cat.getNames();
+          if (nm != null && nm.getCOSObject().containsKey(COSName.getPDFName("JavaScript"))) {
+            nm.getCOSObject().removeItem(COSName.getPDFName("JavaScript")); n++;
+          }
+        } catch (Throwable ignored) { }
+      }
+      d.save(out);
+    }
+    return n;
+  }
+
+  private static int stripAnnotsKeepingForms(PDDocument d) {
+    int n = 0;
+    for (int i = 0; i < d.getNumberOfPages(); i++) {
+      try {
+        List<PDAnnotation> keep = new ArrayList<>();
+        for (PDAnnotation a : d.getPage(i).getAnnotations()) {
+          if (a instanceof PDAnnotationWidget) keep.add(a); else n++;
+        }
+        d.getPage(i).setAnnotations(keep);
+      } catch (Throwable ignored) { }
+    }
+    return n;
+  }
+
   public static int stripAnnots(File in, File out) throws IOException {
     int removed;
     try (PDDocument d = Doc.open(in, null)) {

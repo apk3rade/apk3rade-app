@@ -57,6 +57,7 @@ public abstract class BaseActivity extends Activity {
   /** Entry point for every tool card: run it on the open document, or ask for one first. */
   public void startTool(int tool) {
     pendingTool = tool;
+    if (tool == Tool.IMG2PDF) { Files.pickImages(this, Files.PICK_IMAGES); return; }
     if (tool == Tool.MERGE) { Files.pickMany(this, Files.MERGE_PICK); return; }
     File f = sourceFile();
     if (f != null && f.exists()) { Tools.run(this, tool, f, sourceName(), sourcePage()); return; }
@@ -138,6 +139,25 @@ public abstract class BaseActivity extends Activity {
           else { anyFile = (File) v; anyName = nm; }
           if (afterOther != null) afterOther.run();
         }
+        @Override public void fail(String m) { error(m); }
+      });
+      return;
+    }
+    if (req == Files.PICK_IMAGES) {
+      if (res != RESULT_OK || data == null) return;
+      final java.util.List<Uri> imgs = new java.util.ArrayList<>();
+      if (data.getClipData() != null) {
+        for (int i = 0; i < data.getClipData().getItemCount(); i++) imgs.add(data.getClipData().getItemAt(i).getUri());
+      } else if (data.getData() != null) imgs.add(data.getData());
+      if (imgs.isEmpty()) return;
+      Files.keepAccess(this, data);
+      job("جارٍ تجهيز الصور…", () -> {
+        java.util.List<File> fs = new java.util.ArrayList<>();
+        for (Uri u : imgs) fs.add(Files.cacheAny(BaseActivity.this, u, Files.name(BaseActivity.this, u)));
+        return fs;
+      }, new Done() {
+        @SuppressWarnings("unchecked")
+        @Override public void ok(Object v) { Tools.imagesToPdf(BaseActivity.this, (java.util.List<File>) v); }
         @Override public void fail(String m) { error(m); }
       });
       return;

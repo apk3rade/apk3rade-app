@@ -40,7 +40,7 @@ public class PdfScroll extends View {
   private int count;
   private float[] pw = new float[0], ph = new float[0];
   private float[] top = new float[0], left = new float[0];
-  private boolean spread, auto;
+  private boolean spread, auto, book;
   private float autoSpeed = 60;
   private long autoLast;
   private float zoom = 1f, fit = 1f, scale = 1f;
@@ -97,7 +97,16 @@ public class PdfScroll extends View {
       @Override public void onScaleEnd(ScaleGestureDetector d) { queueSettle(); }
     });
     tapDetector = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
-      @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (listener != null) listener.onTap(); return true; }
+      @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+        if (book && zoom < 1.3f) {
+          float x = e.getX() / Math.max(1, vw);
+          // Arabic books turn the other way: the left edge goes forward.
+          if (x < 0.25f) { turnPage(1); return true; }
+          if (x > 0.75f) { turnPage(-1); return true; }
+        }
+        if (listener != null) listener.onTap();
+        return true;
+      }
       @Override public boolean onDoubleTap(MotionEvent e) {
         float target = zoom < 1.6f ? 2.4f : 1f;
         animateZoom(target, e.getX(), e.getY());
@@ -241,6 +250,32 @@ public class PdfScroll extends View {
   }
 
   public boolean isSpread() { return spread; }
+
+  /** Book mode: one whole page at a time, tap the edges or swipe to turn with a slide. */
+  public void setBook(boolean on) {
+    book = on;
+    if (on) { if (spread) setSpread(false); post(() -> { fitPage(); snapTo(current); }); }
+    else zoomTo(1f);
+  }
+
+  public boolean isBook() { return book; }
+
+  private android.animation.ValueAnimator turn;
+
+  private void snapTo(int index) {
+    if (count == 0) return;
+    final int i = Math.max(0, Math.min(count - 1, index));
+    final float ty = clamp(top[i] - pad - getPaddingTop() - Math.max(0, (vh - ph[i] * scale) / 2f - pad), 0, Math.max(0, contentH - vh));
+    if (turn != null) turn.cancel();
+    final float from = offY;
+    turn = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    turn.setDuration(Ui.calm(getContext()) ? 0 : 260);
+    turn.addUpdateListener(an -> { offY = from + (ty - from) * (float) an.getAnimatedValue(); invalidate(); });
+    turn.start();
+    if (current != i) { current = i; if (listener != null) listener.onPage(i, count); }
+  }
+
+  public void turnPage(int dir) { snapTo(current + dir); }
 
   /** Scrolls on its own at the given pixels per second. */
   public void setAutoScroll(boolean on, float pxPerSec) {
@@ -387,6 +422,14 @@ public class PdfScroll extends View {
           tracker.computeCurrentVelocity(1000);
           int vy = (int) -tracker.getYVelocity(activeId);
           int vx = (int) -tracker.getXVelocity(activeId);
+          if (book && zoom < 1.3f) {
+            int next = current;
+            if (vy > 700) next = current + 1; else if (vy < -700) next = current - 1;
+            else { float mid = offY + vh / 2f; for (int i = 0; i < count; i++) if (top[i] <= mid) next = i; }
+            snapTo(next);
+            dragging = false; activeId = -1;
+            return true;
+          }
           fling.fling((int) offX, (int) offY, vx, vy, 0, Math.max(0, (int) (contentW + pad * 2 - vw)), 0, Math.max(0, (int) (contentH - vh)));
           postInvalidateOnAnimation();
         }

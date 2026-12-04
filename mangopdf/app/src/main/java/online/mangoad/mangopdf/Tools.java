@@ -37,6 +37,8 @@ public final class Tools {
       case Tool.COMPRESS: compress(a, src, name); break;
       case Tool.IMAGES: images(a, src, name, page); break;
       case Tool.SIGN: sign(a, src, name, page); break;
+      case Tool.REPAIR: repair(a, src, name); break;
+      case Tool.CLEAN: clean(a, src, name); break;
       default: break;
     }
   }
@@ -422,6 +424,91 @@ public final class Tools {
         String note = after < before
             ? "من " + Files.human(before) + " إلى " + Files.human(after) + " (" + Math.round(100 - after * 100.0 / before) + "٪ أقل)"
             : "الملف كان مضغوطًا بالفعل، والحجم لم يقل";
+        a.saveAs(tmp, nm, () -> DoneSheet.show(a, tmp, nm, note, null));
+      });
+    });
+    c.addView(go, Ui.lpm(a, -1, -2, 16));
+    d.show();
+  }
+
+  // ---------------------------------------------------------------- image to pdf, repair, clean
+
+  static void imagesToPdf(final BaseActivity a, final List<File> imgs) {
+    LinearLayout c = Ui.col(a);
+    c.addView(Ui.body(a, "سيصبح كل ملف صورة صفحة. الترتيب الحالي: الأولى في الأعلى."));
+    final List<File> order = new ArrayList<>(imgs);
+    final LinearLayout list = Ui.col(a);
+    c.addView(list, Ui.lpm(a, -1, -2, 8));
+    final Runnable[] redraw = new Runnable[1];
+    redraw[0] = () -> {
+      list.removeAllViews();
+      for (int i = 0; i < order.size(); i++) {
+        final int idx = i;
+        LinearLayout r = Ui.row(a);
+        r.setPadding(0, Theme.dp(a, 8), 0, Theme.dp(a, 8));
+        r.addView(Ui.tv(a, Arabic.num(i + 1), 13, Theme.muted, 700), new LinearLayout.LayoutParams(Theme.dp(a, 26), -2));
+        r.addView(Ui.icon(a, R.drawable.ic_image, Theme.primary, 18));
+        TextView t = Ui.tv(a, order.get(idx).getName().replaceFirst("^[0-9a-f]+-", ""), 14, Theme.text, 500);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        t.setPadding(Theme.dp(a, 8), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (i > 0) r.addView(Ui.iconBtn(a, R.drawable.ic_arrow_upward, Theme.muted, 18, v -> {
+          File f = order.remove(idx);
+          order.add(idx - 1, f);
+          redraw[0].run();
+        }));
+        list.addView(r);
+      }
+    };
+    redraw[0].run();
+    final int[] fit = {0};
+    c.addView(Ui.label(a, "مقاس الصفحة"), Ui.lpm(a, -2, -2, 10));
+    c.addView(chips(a, new String[]{"مثل الصورة", "A4"}, new int[]{0, 1}, fit, 0), Ui.lpm(a, -2, -2, 6));
+    final Dialog d = Ui.sheet(a, "صور إلى PDF", c);
+    TextView go = primary(a, "أنشئ الملف", v -> {
+      d.dismiss();
+      final File tmp = Files.temp(a, "صور");
+      a.job("جارٍ إنشاء الملف…", () -> { Ops.imagesToPdf(order, tmp, fit[0] == 1); return tmp; }, () -> {
+        final String nm = "Mango-PDF-صور.pdf";
+        a.saveAs(tmp, nm, () -> DoneSheet.show(a, tmp, nm, Arabic.pages(order.size()) + " من الصور", null));
+      });
+    });
+    c.addView(go, Ui.lpm(a, -1, -2, 16));
+    d.show();
+  }
+
+  static void repair(final BaseActivity a, final File src, final String name) {
+    LinearLayout c = Ui.col(a);
+    c.addView(Ui.body(a, "سيحاول التطبيق قراءة الملف مهما كان تالفًا، ويعيد بناء هيكله في ملف جديد. الأصل لا يتغير."));
+    final Dialog d = Ui.sheet(a, "إصلاح ملف تالف", c);
+    TextView go = primary(a, "أصلح الآن", v -> {
+      d.dismiss();
+      final File tmp = Files.temp(a, name);
+      final int[] res = new int[2];
+      a.job("جارٍ الإصلاح…", () -> { int[] r = Ops.repair(src, tmp); res[0] = r[0]; res[1] = r[1]; return tmp; }, () -> {
+        String base = name == null ? "Mango-PDF" : name.replaceAll("(?i)\\.pdf$", "");
+        final String nm = base + "-مُصلح.pdf";
+        String note = "تم إنقاذ " + Arabic.pages(res[0]) + (res[1] > 0 ? "، وتعذّرت " + Arabic.pages(res[1]) : "");
+        a.saveAs(tmp, nm, () -> DoneSheet.show(a, tmp, nm, note, null));
+      });
+    });
+    c.addView(go, Ui.lpm(a, -1, -2, 16));
+    d.show();
+  }
+
+  static void clean(final BaseActivity a, final File src, final String name) {
+    LinearLayout c = Ui.col(a);
+    c.addView(Ui.body(a, "يحذف اسم المؤلف والبرنامج والتواريخ، والتعليقات، والأكواد المضمّنة، وإجراءات الفتح التلقائي. المحتوى المرئي يبقى كما هو."));
+    final Dialog d = Ui.sheet(a, "تنظيف الملف", c);
+    TextView go = primary(a, "نظّف", v -> {
+      d.dismiss();
+      final File tmp = Files.temp(a, name);
+      final int[] n = new int[1];
+      a.job("جارٍ التنظيف…", () -> { n[0] = Ops.clean(src, tmp); return tmp; }, () -> {
+        String base = name == null ? "Mango-PDF" : name.replaceAll("(?i)\\.pdf$", "");
+        final String nm = base + "-نظيف.pdf";
+        String note = "حُذف " + Arabic.num(n[0]) + " من العناصر الخفية";
         a.saveAs(tmp, nm, () -> DoneSheet.show(a, tmp, nm, note, null));
       });
     });

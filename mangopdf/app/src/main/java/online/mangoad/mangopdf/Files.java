@@ -20,7 +20,7 @@ import java.security.MessageDigest;
 /** Storage plumbing: SAF picking, cache copies, saving through the system picker, sharing. */
 public final class Files {
   public static final int OPEN = 1101, OPEN_MULTI = 1102, SAVE = 1103, OPEN_TOOL = 1104, MERGE_PICK = 1105,
-      OPEN_OTHER = 1106, OPEN_IMG = 1107, OPEN_ANY = 1108;
+      OPEN_OTHER = 1106, OPEN_IMG = 1107, OPEN_ANY = 1108, PICK_IMAGES = 1109;
 
   public static void pick(Activity a, int req) {
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -45,6 +45,15 @@ public final class Files {
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
     i.addCategory(Intent.CATEGORY_OPENABLE);
     i.setType("image/*");
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    a.startActivityForResult(i, req);
+  }
+
+  public static void pickImages(Activity a, int req) {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("image/*");
+    i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
     a.startActivityForResult(i, req);
   }
