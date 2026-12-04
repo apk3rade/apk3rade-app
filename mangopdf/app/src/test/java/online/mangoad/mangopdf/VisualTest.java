@@ -208,6 +208,19 @@ public class VisualTest {
     vc.get().scroll.setPreview(new float[]{595, 595, 595}, new float[]{842, 842, 842}, new Bitmap[]{p1, p2, p1});
     settle(300);
     shot(vc.get().getWindow().getDecorView(), "viewer-light");
+    ViewUI.pen(vc.get());
+    Annots.Mark hl = new Annots.Mark(); hl.page = 0; hl.type = Annots.HIGHLIGHT; hl.color = Annots.COLORS[0];
+    hl.pts = new float[]{0.11f, 0.285f, 0.60f, 0.285f};
+    Annots.Mark ul = new Annots.Mark(); ul.page = 0; ul.type = Annots.UNDERLINE; ul.color = Annots.COLORS[2];
+    ul.pts = new float[]{0.11f, 0.375f, 0.62f, 0.375f};
+    Annots.Mark pen = new Annots.Mark(); pen.page = 0; pen.type = Annots.PEN; pen.color = Annots.COLORS[3];
+    pen.pts = new float[]{0.65f, 0.28f, 0.72f, 0.31f, 0.80f, 0.27f, 0.88f, 0.32f};
+    vc.get().scroll.marks().add(hl); vc.get().scroll.marks().add(ul); vc.get().scroll.marks().add(pen);
+    vc.get().scroll.invalidate();
+    settle(200);
+    shot(vc.get().getWindow().getDecorView(), "viewer-pen");
+    ViewUI.penClose(vc.get());
+    vc.get().scroll.marks().clear();
     vc.get().scroll.setNight(true);
     settle(150);
     shot(vc.get().getWindow().getDecorView(), "viewer-night");
@@ -263,5 +276,52 @@ public class VisualTest {
     shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "gold-25");
     ShadowDialog.getLatestDialog().dismiss();
     hc.pause().stop().destroy();
+  }
+
+  /** Phone, landscape phone, unfolded foldable and tablet: book mode, the page rail and the home grid. */
+  @Test public void adaptive() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")));
+    PREFIX = System.getProperty("vis.prefix", "");
+    File pdf = asset("sample.pdf", "/tmp/vis/sample.pdf");
+    String[] names = {"phone", "phone-land", "fold-open", "tablet"};
+    int[][] sz = {{390, 844}, {844, 390}, {841, 701}, {1280, 800}};
+    String[] titles = {"تقرير الأداء السنوي", "الفصل الأول", "الفصل الثاني", "الملاحق", "الجدول الزمني", "الخاتمة"};
+    for (int k = 0; k < names.length; k++) {
+      RuntimeEnvironment.setQualifiers("w" + sz[k][0] + "dp-h" + sz[k][1] + "dp-xhdpi");
+      DENS = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density;
+      W = Math.round(sz[k][0] * DENS);
+      H = Math.round(sz[k][1] * DENS);
+      Theme.setMode(RuntimeEnvironment.getApplication(), 1);
+      seedThumbs(pdf, Files.hash(pdf.getPath()), 6);
+      android.content.Intent i = new android.content.Intent(RuntimeEnvironment.getApplication(), ViewerActivity.class);
+      i.putExtra(ViewerActivity.EXTRA_FILE, pdf.getAbsolutePath());
+      i.putExtra(ViewerActivity.EXTRA_NAME, "تقرير الأداء السنوي.pdf");
+      ActivityController<ViewerActivity> vc = Robolectric.buildActivity(ViewerActivity.class, i).create().start().resume().visible();
+      settle(300);
+      Bitmap[] bm = new Bitmap[6];
+      float[] ws = new float[6], hs = new float[6];
+      for (int n = 0; n < 6; n++) { bm[n] = fakePage(titles[n], n + 1); ws[n] = 595; hs[n] = 842; }
+      vc.get().scroll.setPreview(ws, hs, bm);
+      vc.get().getWindow().getDecorView().measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+      vc.get().getWindow().getDecorView().layout(0, 0, W, H);
+      vc.get().scroll.setPadding(0, Theme.dp(vc.get(), 56), 0, Theme.dp(vc.get(), 72));
+      vc.get().onResized();
+      vc.get().scroll.setCurrentForTest(2);
+      vc.get().scroll.setBook(true);
+      vc.get().scroll.setPreview(ws, hs, bm);
+      settle(300);
+      shot(vc.get().getWindow().getDecorView(), "book-" + names[k]);
+      PdfScroll.forceAnim = true;
+      vc.get().scroll.turnPage(1);
+      vc.get().scroll.freezeFlip(0.45f);
+      settle(100);
+      shot(vc.get().getWindow().getDecorView(), "book-" + names[k] + "-turning");
+      vc.pause().stop().destroy();
+
+      ActivityController<MainActivity> hc = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible();
+      settle(400);
+      shot(hc.get().getWindow().getDecorView(), "home-" + names[k]);
+      hc.pause().stop().destroy();
+    }
   }
 }

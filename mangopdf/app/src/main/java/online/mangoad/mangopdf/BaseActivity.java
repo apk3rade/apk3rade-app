@@ -35,7 +35,37 @@ public abstract class BaseActivity extends Activity {
     super.onCreate(b);
     Theme.apply(this);
     Theme.rtl(this);
+    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
   }
+
+  @Override public void finish() {
+    super.finish();
+    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+  }
+
+  /** Width classes: phone, large phone / small tablet, tablet or unfolded foldable. */
+  protected int widthDp() { return getResources().getConfiguration().screenWidthDp; }
+  protected int columns() { int w = widthDp(); return w >= 840 ? 4 : w >= 560 ? 3 : 2; }
+
+  /** Keeps reading columns a comfortable width on wide screens and centred, never stretched edge to edge. */
+  protected void adaptWidth(View content) {
+    android.view.ViewGroup.LayoutParams lp = content.getLayoutParams();
+    if (!(lp instanceof FrameLayout.LayoutParams)) return;
+    FrameLayout.LayoutParams f = (FrameLayout.LayoutParams) lp;
+    int max = Theme.dp(this, 820);
+    int screen = getResources().getDisplayMetrics().widthPixels;
+    f.width = screen > max ? max : -1;
+    f.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+    content.setLayoutParams(f);
+  }
+
+  @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+    super.onConfigurationChanged(c);
+    onResized();
+  }
+
+  /** Called after a rotation, fold, unfold or window resize. The activity is not recreated. */
+  protected void onResized() { }
 
   protected void watchInsets(View v) {
     v.setOnApplyWindowInsetsListener((x, in) -> {

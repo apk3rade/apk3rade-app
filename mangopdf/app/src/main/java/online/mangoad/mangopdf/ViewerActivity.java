@@ -31,6 +31,10 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
   private FrameLayout root;
   PdfScroll scroll;
   private LinearLayout topBar, bottomBar, searchBar;
+  private androidx.recyclerview.widget.RecyclerView rail;
+  private int insetTop, insetBottom;
+  private FrameLayout progressTrack;
+  private View progressFill;
   private TextView titleView, pageLabel, zoomLabel, searchCount;
   private EditText searchInput;
   private File pdf;
@@ -96,7 +100,17 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     topBar.addView(Ui.iconBtn(this, R.drawable.ic_more_vert, Theme.text, 22, v -> more()));
     root.addView(topBar, new FrameLayout.LayoutParams(-1, Theme.dp(this, 56), Gravity.TOP));
 
+    progressTrack = new FrameLayout(this);
+    progressTrack.setBackgroundColor(Theme.line);
+    progressFill = new View(this);
+    progressFill.setBackgroundColor(Theme.primary);
+    progressTrack.addView(progressFill, new FrameLayout.LayoutParams(0, -1, Gravity.START));
+    FrameLayout.LayoutParams pgp = new FrameLayout.LayoutParams(-1, Theme.dp(this, 3), Gravity.TOP);
+    pgp.topMargin = Theme.dp(this, 56);
+    root.addView(progressTrack, pgp);
+
     bottomBar = Ui.row(this);
+    bottomBar.setElevation(Theme.dp(this, 8));
     bottomBar.setBackground(Ui.bg(this, Theme.surface, 18, Theme.line));
     bottomBar.setPadding(Theme.dp(this, 6), Theme.dp(this, 6), Theme.dp(this, 6), Theme.dp(this, 6));
     pageLabel = Ui.tv(this, "١ / ١", 13.5f, Theme.text, 600);
@@ -160,12 +174,76 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     setContentView(root);
   }
 
+  /** Wide screens (tablet, unfolded foldable) get a page rail beside the reader. */
+  private void applyPanes() {
+    if (root == null || scroll == null) return;
+    boolean wide = widthDp() >= 840 && pdf != null && scroll.pageCount() > 1;
+    FrameLayout.LayoutParams sp = (FrameLayout.LayoutParams) scroll.getLayoutParams();
+    int w = Theme.dp(this, 132);
+    if (wide) {
+      if (rail == null) {
+        rail = new androidx.recyclerview.widget.RecyclerView(this);
+        rail.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
+        rail.setClipToPadding(false);
+        rail.setBackgroundColor(Theme.surface);
+        rail.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        root.addView(rail, 1, new FrameLayout.LayoutParams(w, -1, Gravity.START));
+      }
+      rail.setPadding(Theme.dp(this, 10), insetTop + Theme.dp(this, 62), Theme.dp(this, 10), insetBottom + Theme.dp(this, 90));
+      rail.setVisibility(View.VISIBLE);
+      final int total = scroll.pageCount();
+      final File doc = pdf;
+      final String did = Files.hash(doc.getPath());
+      rail.setAdapter(new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+        @Override public int getItemCount() { return total; }
+        @Override public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup p, int t) {
+          LinearLayout cell = Ui.col(ViewerActivity.this);
+          cell.setGravity(Gravity.CENTER_HORIZONTAL);
+          cell.setPadding(0, Theme.dp(ViewerActivity.this, 6), 0, Theme.dp(ViewerActivity.this, 6));
+          android.widget.ImageView iv = new android.widget.ImageView(ViewerActivity.this);
+          iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+          cell.addView(iv, new LinearLayout.LayoutParams(Theme.dp(ViewerActivity.this, 96), Theme.dp(ViewerActivity.this, 128)));
+          TextView n = Ui.tv(ViewerActivity.this, "", 12, Theme.muted, 600);
+          n.setGravity(Gravity.CENTER);
+          cell.addView(n, Ui.lpm(ViewerActivity.this, -2, -2, 3));
+          cell.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2));
+          return new androidx.recyclerview.widget.RecyclerView.ViewHolder(cell) { };
+        }
+        @Override public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder h, int i) {
+          LinearLayout cell = (LinearLayout) h.itemView;
+          Thumbs.load((android.widget.ImageView) cell.getChildAt(0), ViewerActivity.this, doc, did, i, Theme.dp(ViewerActivity.this, 96));
+          TextView n = (TextView) cell.getChildAt(1);
+          n.setText(Arabic.num(i + 1));
+          boolean here = i == current || (scroll.isSpread() && scroll.isBook() && i == (current ^ 1));
+          n.setTextColor(here ? Theme.primary : Theme.muted);
+          cell.setBackground(here ? Ui.bg(ViewerActivity.this, Theme.tint, 12, 0) : null);
+          final int page = i;
+          cell.setOnClickListener(v -> scroll.goTo(page));
+        }
+      });
+      sp.setMarginStart(w);
+    } else {
+      if (rail != null) rail.setVisibility(View.GONE);
+      sp.setMarginStart(0);
+    }
+    scroll.setLayoutParams(sp);
+  }
+
+  @Override protected void onResized() {
+    applyPanes();
+    updateChrome();
+  }
+
   @Override protected void onInsets(int top, int bottom) {
+    insetTop = top; insetBottom = bottom;
     topBar.setPadding(Theme.dp(this, 6), top, Theme.dp(this, 6), 0);
     scroll.setPadding(0, top + Theme.dp(this, 56), 0, bottom + Theme.dp(this, 72));
     ViewGroup.LayoutParams tp = topBar.getLayoutParams();
     tp.height = top + Theme.dp(this, 56);
     topBar.setLayoutParams(tp);
+    FrameLayout.LayoutParams pg = (FrameLayout.LayoutParams) progressTrack.getLayoutParams();
+    pg.topMargin = top + Theme.dp(this, 56);
+    progressTrack.setLayoutParams(pg);
     ViewGroup.LayoutParams sp = searchBar.getLayoutParams();
     sp.height = top + Theme.dp(this, 56);
     searchBar.setPadding(Theme.dp(this, 6), top, Theme.dp(this, 6), 0);
@@ -196,6 +274,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
       }
       @Override public void fail(String msg) {
         if (msg != null && msg.contains("NEED_PASSWORD")) { askPassword(); return; }
+        if (password != null) { error("كلمة السر غير صحيحة"); askPassword(); return; }
         error("تعذّر فتح الملف: " + msg);
         finish();
       }
@@ -241,7 +320,10 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
         Recents.Item found = Recents.find(this, uriStr);
         if (found != null && found.lastPage > 0) scroll.scrollToPage(found.lastPage);
       }
+      final String did = docId();
+      scroll.setMarks(Annots.load(this, did), () -> Annots.save(this, did, scroll.marks()));
       updateChrome();
+      applyPanes();
     } catch (Throwable t) {
       error("تعذّر عرض الملف: " + t.getMessage());
     }
@@ -249,6 +331,18 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
 
   private void updateChrome() {
     pageLabel.setText(Arabic.num(current + 1) + " / " + Arabic.num(count));
+    if (rail != null && rail.getVisibility() == View.VISIBLE && rail.getAdapter() != null) {
+      rail.getAdapter().notifyDataSetChanged();
+      rail.scrollToPosition(Math.max(0, current));
+    }
+    if (progressFill != null && count > 0) {
+      final float frac = (current + 1) / (float) count;
+      progressTrack.post(() -> {
+        FrameLayout.LayoutParams f = (FrameLayout.LayoutParams) progressFill.getLayoutParams();
+        f.width = Math.round(progressTrack.getWidth() * frac);
+        progressFill.setLayoutParams(f);
+      });
+    }
   }
 
   private void toggleNight() {
@@ -366,6 +460,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
 
   private void more() {
     LinearLayout c = Ui.col(this);
+    c.addView(item(R.drawable.ic_draw, "تظليل وقلم", "ظلّل وأضف خطًا أو اكتب بخط يدك", v -> ViewUI.pen(this)));
     c.addView(item(R.drawable.ic_format_list_numbered, "فهرس المستند", "انتقل بين الأقسام", v -> ViewUI.toc(this)));
     c.addView(item(R.drawable.ic_sticky_note_2, "الإشارات المرجعية", "علّم الصفحات وارجع إليها", v -> ViewUI.marks(this)));
     c.addView(item(R.drawable.ic_view_agenda, "شبكة الصفحات", "كل الصفحات في شاشة", v -> ViewUI.grid(this)));
@@ -391,6 +486,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
   int pageNo() { return current; }
   int total() { return count; }
   PdfScroll scroller() { return scroll; }
+  FrameLayout rootView() { return root; }
   String lastQuery() { return query; }
   boolean awakeOn() { return awake; }
   void setAwake(boolean on) { awake = on; }
@@ -449,6 +545,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
   @Override public void onTap() {
     boolean hidden = topBar.getVisibility() == View.VISIBLE;
     topBar.setVisibility(hidden ? View.GONE : View.VISIBLE);
+    progressTrack.setVisibility(hidden ? View.GONE : View.VISIBLE);
     bottomBar.setVisibility(hidden ? View.GONE : View.VISIBLE);
   }
 

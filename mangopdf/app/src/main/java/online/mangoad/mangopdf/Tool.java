@@ -19,11 +19,9 @@ public final class Tool {
 
   public static List<Tool> all() {
     List<Tool> l = new ArrayList<>();
-    l.add(new Tool(IMG2PDF, R.drawable.ic_image, "صور إلى PDF", "حوّل صورك إلى ملف PDF واحد", false));
-    l.add(new Tool(REPAIR, R.drawable.ic_handyman, "إصلاح ملف تالف", "أعد بناء ملف لا يُفتح أو يعطي خطأ", false));
-    l.add(new Tool(CLEAN, R.drawable.ic_delete_sweep, "تنظيف الملف", "احذف البيانات الخفية والتعليقات والأكواد", false));
     l.add(new Tool(ORGANIZE, R.drawable.ic_view_agenda, "تنظيم الصفحات", "دوّر، احذف، ورتّب الصفحات", false));
     l.add(new Tool(MERGE, R.drawable.ic_merge_type, "دمج ملفات", "اجمع ملفين أو أكثر في ملف واحد", false));
+    l.add(new Tool(IMG2PDF, R.drawable.ic_image, "صور إلى PDF", "حوّل صورك إلى ملف PDF واحد", false));
     l.add(new Tool(SPLIT, R.drawable.ic_content_cut, "تقسيم واستخراج", "خذ صفحات محددة في ملف جديد", false));
     l.add(new Tool(SIGN, R.drawable.ic_draw, "إضافة توقيع", "ارسم توقيعك وضعه على الصفحة", false));
     l.add(new Tool(WATERMARK, R.drawable.ic_branding_watermark, "علامة مائية", "اكتب نصًا على صفحات الملف", false));
@@ -32,6 +30,8 @@ public final class Tool {
     l.add(new Tool(UNPROTECT, R.drawable.ic_lock, "إزالة كلمة السر", "افتح ملفًا محميًا وازل قفله", true));
     l.add(new Tool(COMPRESS, R.drawable.ic_compress, "ضغط الملف", "قلّل الحجم مع الحفاظ على الوضوح", true));
     l.add(new Tool(IMAGES, R.drawable.ic_image, "تصدير صورًا", "حوّل الصفحات إلى صور", true));
+    l.add(new Tool(REPAIR, R.drawable.ic_handyman, "إصلاح ملف تالف", "أعد بناء ملف لا يُفتح أو يعطي خطأ", false));
+    l.add(new Tool(CLEAN, R.drawable.ic_delete_sweep, "تنظيف الملف", "احذف البيانات الخفية والتعليقات والأكواد", false));
     return l;
   }
 

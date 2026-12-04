@@ -13,14 +13,14 @@
       android:supportsRtl="true"
       android:theme="@style/AppTheme">
 
-    <activity android:name=".MainActivity" android:exported="true">
+    <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" android:resizeableActivity="true" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
 
-    <activity android:name=".ViewerActivity" android:exported="true" android:launchMode="singleTop">
+    <activity android:name=".ViewerActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" android:resizeableActivity="true" android:exported="true" android:launchMode="singleTop">
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
@@ -43,7 +43,9 @@
       </intent-filter>
     </activity>
 
-    <activity android:name=".OrganizeActivity" android:exported="false" />
+    <activity android:name=".ToolsActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" android:resizeableActivity="true" android:exported="false" />
+
+    <activity android:name=".OrganizeActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" android:resizeableActivity="true" android:exported="false" />
 
     <provider
         android:name="androidx.core.content.FileProvider"

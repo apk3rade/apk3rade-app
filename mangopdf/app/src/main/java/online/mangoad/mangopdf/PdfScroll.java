@@ -41,6 +41,105 @@ public class PdfScroll extends View {
   private float[] pw = new float[0], ph = new float[0];
   private float[] top = new float[0], left = new float[0];
   private boolean spread, auto, book;
+
+  // pen: when penType >= 0 one finger draws instead of scrolling
+  private int penType = -1, penColor = Annots.COLORS[0];
+  private java.util.List<Annots.Mark> marks = new java.util.ArrayList<>();
+  private Annots.Mark live;
+  private int livePage = -1;
+  private Runnable onMarks;
+  private final Paint penPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final android.graphics.Path penPath = new android.graphics.Path();
+  private float panX, panY;
+
+  public void setMarks(java.util.List<Annots.Mark> m, Runnable changed) { marks = m; onMarks = changed; invalidate(); }
+  public java.util.List<Annots.Mark> marks() { return marks; }
+  public void setPen(int type, int color) { penType = type; penColor = color; live = null; invalidate(); }
+  public boolean penOn() { return penType >= 0; }
+
+  public void undoMark() {
+    if (!marks.isEmpty()) { marks.remove(marks.size() - 1); invalidate(); if (onMarks != null) onMarks.run(); }
+  }
+
+  private void drawMark(Canvas c, Annots.Mark m, int i, float x, float y, float w, float h) {
+    if (m.pts.length < 4 && m != live) return;
+    penPath.reset();
+    for (int k = 0; k + 1 < m.pts.length; k += 2) {
+      float px = x + m.pts[k] * w, py = y + m.pts[k + 1] * h;
+      if (k == 0) { penPath.moveTo(px, py); penPath.lineTo(px + 0.1f, py); } else penPath.lineTo(px, py);
+    }
+    penPaint.setStyle(Paint.Style.STROKE);
+    penPaint.setStrokeCap(Paint.Cap.ROUND);
+    penPaint.setStrokeJoin(Paint.Join.ROUND);
+    penPaint.setColor(m.color);
+    penPaint.setAlpha(Annots.alpha(m.type));
+    penPaint.setStrokeWidth(Math.max(2f, Annots.width(m.type) * h));
+    c.drawPath(penPath, penPaint);
+  }
+
+  /** Returns true when the event belonged to the pen. */
+  private boolean penTouch(MotionEvent e) {
+    scaleDetector.onTouchEvent(e);
+    int act = e.getActionMasked();
+    if (act == MotionEvent.ACTION_POINTER_DOWN) {
+      live = null; livePage = -1;
+      panX = (e.getX(0) + e.getX(1)) / 2f; panY = (e.getY(0) + e.getY(1)) / 2f;
+      invalidate();
+      return true;
+    }
+    if (e.getPointerCount() >= 2) {
+      if (act == MotionEvent.ACTION_MOVE && !scaleDetector.isInProgress()) {
+        float cx = (e.getX(0) + e.getX(1)) / 2f, cy = (e.getY(0) + e.getY(1)) / 2f;
+        offX = clamp(offX - (cx - panX), 0, Math.max(0, contentW + pad * 2 - vw));
+        offY = clamp(offY - (cy - panY), 0, Math.max(0, contentH - vh));
+        panX = cx; panY = cy;
+        invalidate();
+        reportPage();
+      }
+      return true;
+    }
+    float x = e.getX(), y = e.getY();
+    switch (act) {
+      case MotionEvent.ACTION_DOWN: {
+        livePage = -1;
+        for (int i = 0; i < count; i++) {
+          float px = left[i] - offX, py = top[i] - offY;
+          if (x >= px && x <= px + pw[i] * scale && y >= py && y <= py + ph[i] * scale) { livePage = i; break; }
+        }
+        if (livePage < 0) return true;
+        live = new Annots.Mark();
+        live.page = livePage; live.type = penType; live.color = penColor;
+        addPoint(x, y);
+        invalidate();
+        return true;
+      }
+      case MotionEvent.ACTION_MOVE:
+        if (live != null) { addPoint(x, y); invalidate(); }
+        return true;
+      case MotionEvent.ACTION_UP:
+        if (live != null) {
+          addPoint(x, y);
+          live.pts = Annots.shape(live.type, live.pts);
+          if (live.pts.length >= 4 || live.type == Annots.PEN) { marks.add(live); if (onMarks != null) onMarks.run(); }
+          live = null; livePage = -1;
+          invalidate();
+        }
+        return true;
+      case MotionEvent.ACTION_CANCEL:
+        live = null; livePage = -1; invalidate();
+        return true;
+      default: return true;
+    }
+  }
+
+  private void addPoint(float x, float y) {
+    int i = livePage;
+    float u = (x - (left[i] - offX)) / (pw[i] * scale), v = (y - (top[i] - offY)) / (ph[i] * scale);
+    u = clamp(u, 0f, 1f); v = clamp(v, 0f, 1f);
+    float[] n = java.util.Arrays.copyOf(live.pts, live.pts.length + 2);
+    n[n.length - 2] = u; n[n.length - 1] = v;
+    live.pts = n;
+  }
   private float autoSpeed = 60;
   private long autoLast;
   private float zoom = 1f, fit = 1f, scale = 1f;
@@ -164,7 +263,10 @@ public class PdfScroll extends View {
   @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
     super.onSizeChanged(w, h, ow, oh);
     vw = w; vh = h;
+    final int keep = current;
+    if (book) { layoutBook(); return; }
     reflow();
+    if (count > 0 && ow > 0 && oh > 0) scrollToPage(keep);
   }
 
   private void reflow() {
@@ -176,7 +278,13 @@ public class PdfScroll extends View {
     top = new float[count];
     left = new float[count];
     contentW = 0;
-    float y = pad + getPaddingTop();
+    float extraTop = 0;
+    if (book) {
+      float maxH = 1;
+      for (int q = 0; q < count; q++) maxH = Math.max(maxH, ph[q] * scale);
+      extraTop = Math.max(0, (vh - getPaddingTop() - getPaddingBottom() - maxH) / 2f - pad);
+    }
+    float y = pad + getPaddingTop() + extraTop;
     int i = 0;
     while (i < count) {
       int b = spread && i + 1 < count ? i + 1 : -1;
@@ -184,12 +292,15 @@ public class PdfScroll extends View {
       float rowH = Math.max(ph[i], b >= 0 ? ph[b] : 0) * scale;
       float x = pad + Math.max(0, (vw - pad * 2 - rowW) / 2f);
       top[i] = y; left[i] = x;
-      if (b >= 0) { top[b] = y; left[b] = x + pw[i] * scale + gap; }
+      if (b >= 0) {
+        top[b] = y; left[b] = x + pw[i] * scale + gap;
+        if (book) { left[b] = x; left[i] = x + pw[b] * scale + gap; } // Arabic book: first page on the right
+      }
       contentW = Math.max(contentW, rowW);
       y += rowH + gap;
       i += spread ? 2 : 1;
     }
-    contentH = y + pad + getPaddingBottom();
+    contentH = y + pad + getPaddingBottom() + extraTop;
     offX = clamp(offX, 0, Math.max(0, contentW + pad * 2 - vw));
     offY = clamp(offY, 0, Math.max(0, contentH - vh));
     invalidate();
@@ -251,31 +362,144 @@ public class PdfScroll extends View {
 
   public boolean isSpread() { return spread; }
 
-  /** Book mode: one whole page at a time, tap the edges or swipe to turn with a slide. */
+  /** Book mode: one page (or an open spread) at a time, turned with a flip. */
   public void setBook(boolean on) {
     book = on;
-    if (on) { if (spread) setSpread(false); post(() -> { fitPage(); snapTo(current); }); }
-    else zoomTo(1f);
+    if (on) layoutBook(); else { if (spread) setSpread(false); zoomTo(1f); }
   }
 
   public boolean isBook() { return book; }
 
-  private android.animation.ValueAnimator turn;
+  /** Wide screens (landscape, tablet, unfolded foldable) show two pages side by side. */
+  private void layoutBook() {
+    if (count == 0 || vw == 0) return;
+    boolean wide = vw > vh * 1.15f;
+    if (spread != wide) { spread = wide; cache.evictAll(); pending.clear(); }
+    reflow();
+    float h = Math.max(1, ph[Math.max(0, Math.min(count - 1, current))]);
+    float hfit = (vh - pad * 2 - getPaddingTop() - getPaddingBottom()) / (h * fit);
+    zoom = Math.max(0.3f, Math.min(1f, hfit));
+    scale = fit * zoom;
+    reflow();
+    snapTo(current, false);
+    if (listener != null) listener.onZoom(Math.round(zoom * 100), true);
+  }
 
-  private void snapTo(int index) {
+  private android.animation.ValueAnimator turn;
+  private int flipFrom = -1, flipTo = -1;
+  private float flipT;
+
+  private void snapTo(int index) { snapTo(index, true); }
+
+  private void snapTo(int index, boolean animate) {
     if (count == 0) return;
-    final int i = Math.max(0, Math.min(count - 1, index));
-    final float ty = clamp(top[i] - pad - getPaddingTop() - Math.max(0, (vh - ph[i] * scale) / 2f - pad), 0, Math.max(0, contentH - vh));
+    int i = Math.max(0, Math.min(count - 1, index));
+    if (spread && book) i &= ~1;
+    final float avail = vh - getPaddingTop() - getPaddingBottom();
+    final float ty = clamp(top[i] - getPaddingTop() - Math.max(pad, (avail - ph[i] * scale) / 2f), 0, Math.max(0, contentH - vh));
     if (turn != null) turn.cancel();
-    final float from = offY;
-    turn = android.animation.ValueAnimator.ofFloat(0f, 1f);
-    turn.setDuration(Ui.calm(getContext()) ? 0 : 260);
-    turn.addUpdateListener(an -> { offY = from + (ty - from) * (float) an.getAnimatedValue(); invalidate(); });
-    turn.start();
+    final int from = current;
+    if (animate && book && i != from && (forceAnim || !Ui.calm(getContext()))) {
+      flipFrom = from; flipTo = i; flipT = 0;
+      offY = ty;
+      turn = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      turn.setDuration(420);
+      turn.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+      turn.addUpdateListener(an -> { flipT = (float) an.getAnimatedValue(); invalidate(); });
+      turn.addListener(new android.animation.AnimatorListenerAdapter() {
+        @Override public void onAnimationEnd(android.animation.Animator a) { flipFrom = flipTo = -1; invalidate(); }
+      });
+      turn.start();
+    } else {
+      flipFrom = flipTo = -1;
+      offY = ty;
+      invalidate();
+    }
     if (current != i) { current = i; if (listener != null) listener.onPage(i, count); }
   }
 
-  public void turnPage(int dir) { snapTo(current + dir); }
+  /** Test hook: hold a page turn at a given point so it can be looked at. */
+  public void freezeFlip(float t) { if (turn != null) { turn.removeAllListeners(); turn.cancel(); } flipT = t; invalidate(); }
+
+  public static boolean forceAnim;
+
+  public void setCurrentForTest(int i) { current = i; }
+
+  public void goTo(int i) { if (book) snapTo(i); else scrollToPage(i); }
+
+  public void turnPage(int dir) { snapTo(current + dir * (spread && book ? 2 : 1)); }
+
+  private final Paint flipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+  private void drawPageAt(Canvas c, int p, RectF r) {
+    if (p < 0 || p >= count) return;
+    c.drawRect(r, paperPaint);
+    Bitmap b = cache.get(p);
+    if (b != null) c.drawBitmap(b, null, r, bitmapPaint); else request(p);
+  }
+
+  /** The page that is turning: it folds toward the spine, with a shadow on the page below. */
+  private void drawFlip(Canvas c) {
+    if (flipFrom < 0 || flipTo < 0) return;
+    boolean forward = flipTo > flipFrom;
+    int moving = forward ? flipFrom : flipTo;     // right-hand page of its row
+    int under = forward ? flipTo : flipFrom;
+    float s = forward ? 1f - flipT : flipT;       // 1 = flat, 0 = edge on
+    int tgt = flipTo;
+    float ty = top[tgt] - offY;
+    if (!forward) {
+      // the page we came from stays underneath while the earlier one unfolds over it
+      drawPageAt(c, under, new RectF(left[tgt] - offX, ty, left[tgt] - offX + pw[under] * scale, ty + ph[under] * scale));
+      if (spread && under + 1 < count) {
+        int u2 = under + 1;
+        drawPageAt(c, u2, new RectF(left[tgt + 1 < count ? tgt + 1 : tgt] - offX, ty,
+            left[tgt + 1 < count ? tgt + 1 : tgt] - offX + pw[u2] * scale, ty + ph[u2] * scale));
+      }
+    }
+    float w = pw[moving] * scale, h = ph[moving] * scale;
+    float spineX = spread ? left[tgt] - offX : left[tgt] - offX + w;
+    float x0, x1;
+    if (spread) { x0 = spineX; x1 = spineX + w * s; }
+    else { x1 = spineX; x0 = spineX - w * s; }
+    RectF r = new RectF(Math.min(x0, x1), ty, Math.max(x0, x1), ty + h);
+    // shadow cast on what is underneath
+    float sh = Math.max(6f, w * 0.10f * (1f - Math.abs(0.5f - flipT) * 2f + 0.15f));
+    android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+        spread ? r.right : r.left - sh, 0, spread ? r.right + sh : r.left, 0,
+        spread ? 0x55000000 : 0x00000000, spread ? 0x00000000 : 0x55000000, android.graphics.Shader.TileMode.CLAMP);
+    flipPaint.setShader(lg);
+    c.drawRect(spread ? r.right : r.left - sh, ty, spread ? r.right + sh : r.left, ty + h, flipPaint);
+    flipPaint.setShader(null);
+    if (r.width() > 1) {
+      drawPageAt(c, moving, r);
+      // the page curves away from the light as it turns
+      android.graphics.LinearGradient g2 = new android.graphics.LinearGradient(r.left, 0, r.right, 0,
+          spread ? 0x00000000 : 0x66000000, spread ? 0x66000000 : 0x00000000, android.graphics.Shader.TileMode.CLAMP);
+      flipPaint.setShader(g2);
+      flipPaint.setAlpha(Math.round(255 * (1f - s) * 0.9f + 40));
+      c.drawRect(r, flipPaint);
+      flipPaint.setShader(null);
+      flipPaint.setAlpha(255);
+    }
+  }
+
+  /** Page edges stacked behind each page, and the soft shade where pages meet the spine. */
+  private void drawBookEdges(Canvas c, float x, float y, float w, float h, boolean spineOnRight) {
+    flipPaint.setShader(null);
+    flipPaint.setStyle(Paint.Style.FILL);
+    for (int k = 3; k >= 1; k--) {
+      flipPaint.setColor(k % 2 == 0 ? 0xFFD9D2C8 : 0xFFE9E3DA);
+      float off = k * 2.2f;
+      c.drawRect(spineOnRight ? x - off : x + w, y + off, spineOnRight ? x : x + w + off, y + h + off, flipPaint);
+    }
+    float sw = Math.max(10f, w * 0.045f);
+    android.graphics.LinearGradient g = spineOnRight
+        ? new android.graphics.LinearGradient(x + w - sw, 0, x + w, 0, 0x00000000, 0x33000000, android.graphics.Shader.TileMode.CLAMP)
+        : new android.graphics.LinearGradient(x, 0, x + sw, 0, 0x33000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
+    flipPaint.setShader(g);
+    c.drawRect(spineOnRight ? x + w - sw : x, y, spineOnRight ? x + w : x + sw, y + h, flipPaint);
+    flipPaint.setShader(null);
+  }
 
   /** Scrolls on its own at the given pixels per second. */
   public void setAutoScroll(boolean on, float pxPerSec) {
@@ -337,6 +561,7 @@ public class PdfScroll extends View {
     for (int i = first; i < count; i++) {
       float y = top[i] - offY;
       if (y > vh) break;
+      if (book && !(i == current || (spread && (i ^ 1) == current))) continue;
       float w = pw[i] * scale, h = ph[i] * scale;
       float x = left[i] - offX;
       box.set(x, y, x + w, y + h);
@@ -348,8 +573,21 @@ public class PdfScroll extends View {
         request(i);
         c.drawText(Arabic.num(i + 1), x + w / 2f, y + h / 2f, hintPaint);
       }
+      if (book && !spread) drawBookEdges(c, x, y, w, h, true);
+      else if (book && spread && (i & 1) == 0) drawBookEdges(c, x, y, w, h, false);
+      else if (book && spread) drawBookEdges(c, x, y, w, h, true);
+      for (Annots.Mark m : marks) if (m.page == i) drawMark(c, m, i, x, y, w, h);
+      if (live != null && live.page == i) {
+        if (live.type == Annots.PEN) drawMark(c, live, i, x, y, w, h);
+        else {
+          Annots.Mark s = new Annots.Mark();
+          s.page = i; s.type = live.type; s.color = live.color; s.pts = Annots.shape(live.type, live.pts);
+          drawMark(c, s, i, x, y, w, h);
+        }
+      }
     }
     last = first;
+    drawFlip(c);
   }
 
   private void request(final int i) {
@@ -385,6 +623,7 @@ public class PdfScroll extends View {
 
   @Override public boolean onTouchEvent(MotionEvent e) {
     if (count == 0) return false;
+    if (penType >= 0) return penTouch(e);
     scaleDetector.onTouchEvent(e);
     tapDetector.onTouchEvent(e);
     if (tracker == null) tracker = VelocityTracker.obtain();
@@ -424,7 +663,8 @@ public class PdfScroll extends View {
           int vx = (int) -tracker.getXVelocity(activeId);
           if (book && zoom < 1.3f) {
             int next = current;
-            if (vy > 700) next = current + 1; else if (vy < -700) next = current - 1;
+            int stp = spread ? 2 : 1;
+            if (vy > 700) next = current + stp; else if (vy < -700) next = current - stp;
             else { float mid = offY + vh / 2f; for (int i = 0; i < count; i++) if (top[i] <= mid) next = i; }
             snapTo(next);
             dragging = false; activeId = -1;

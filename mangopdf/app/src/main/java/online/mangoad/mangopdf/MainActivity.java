@@ -33,6 +33,12 @@ public class MainActivity extends BaseActivity {
     f.addView(sc, new FrameLayout.LayoutParams(-1, -1));
     watchInsets(f);
     setContentView(f);
+    adaptWidth(content);
+    build();
+  }
+
+  @Override protected void onResized() {
+    adaptWidth(content);
     build();
   }
 
@@ -189,12 +195,14 @@ public class MainActivity extends BaseActivity {
   private View toolsGrid() {
     LinearLayout grid = Ui.col(this);
     List<Tool> tools = Tool.all();
-    for (int i = 0; i < tools.size(); i += 2) {
+    final int cols = columns();
+    for (int i = 0; i < tools.size(); i += cols) {
       LinearLayout row = Ui.row(this);
       row.setGravity(Gravity.TOP);
-      for (int k = 0; k < 2; k++) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-        if (k == 0) lp.setMarginEnd(Theme.dp(this, 10));
+      row.setBaselineAligned(false);
+      for (int k = 0; k < cols; k++) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+        if (k < cols - 1) lp.setMarginEnd(Theme.dp(this, 10));
         if (i + k < tools.size()) row.addView(toolCard(tools.get(i + k)), lp);
         else row.addView(new View(this), lp);
       }

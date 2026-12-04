@@ -321,6 +321,95 @@ public final class ViewUI {
     d.show();
   }
 
+  private static View penPanel;
+
+  /** The highlighter bar: tool, colour, undo, save a copy with the marks, done. */
+  static void pen(final ViewerActivity a) {
+    final PdfScroll s = a.scroller();
+    final FrameLayout root = a.rootView();
+    if (penPanel != null && penPanel.getParent() != null) ((android.view.ViewGroup) penPanel.getParent()).removeView(penPanel);
+    final int[] type = {Annots.HIGHLIGHT}, color = {Annots.COLORS[0]};
+    final LinearLayout p = Ui.col(a);
+    p.setBackground(Ui.bg(a, Theme.surface, 18, Theme.line));
+    p.setPadding(Theme.dp(a, 10), Theme.dp(a, 8), Theme.dp(a, 10), Theme.dp(a, 8));
+    final LinearLayout r1 = Ui.row(a), r2 = Ui.row(a);
+    final String[] names = {"تظليل", "خط تحت", "قلم"};
+    final List<TextView> tabs = new java.util.ArrayList<>();
+    final Runnable paint = () -> {
+      for (int i = 0; i < tabs.size(); i++) {
+        boolean on = type[0] == i;
+        tabs.get(i).setTextColor(on ? Theme.onPrimary : Theme.text);
+        tabs.get(i).setTypeface(Theme.face(on ? 700 : 500));
+        tabs.get(i).setBackground(Ui.bg(a, on ? Theme.primary : Theme.surface2, 999, on ? 0 : Theme.line));
+      }
+      s.setPen(type[0], color[0]);
+    };
+    for (int i = 0; i < names.length; i++) {
+      final int idx = i;
+      TextView t = Ui.tv(a, names[i], 13.5f, Theme.text, 500);
+      t.setGravity(Gravity.CENTER);
+      t.setPadding(Theme.dp(a, 14), 0, Theme.dp(a, 14), 0);
+      t.setMinHeight(Theme.dp(a, 36));
+      t.setOnClickListener(v -> { type[0] = idx; ViewUI.penRun(paint); });
+      tabs.add(t);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      if (i > 0) lp.setMarginStart(Theme.dp(a, 8));
+      r1.addView(t, lp);
+    }
+    r1.addView(Ui.spacer(a), new LinearLayout.LayoutParams(0, 1, 1));
+    r1.addView(Ui.iconBtn(a, R.drawable.ic_undo, Theme.text, 22, v -> s.undoMark()));
+    r1.addView(Ui.iconBtn(a, R.drawable.ic_save, Theme.text, 22, v -> penSave(a)));
+    r1.addView(Ui.iconBtn(a, R.drawable.ic_check, Theme.primary, 24, v -> {
+      s.setPen(-1, 0);
+      root.removeView(p);
+      penPanel = null;
+    }));
+    final List<View> dots = new java.util.ArrayList<>();
+    for (int i = 0; i < Annots.COLORS.length; i++) {
+      final int ci = i;
+      View dot = new View(a);
+      dot.setOnClickListener(v -> {
+        color[0] = Annots.COLORS[ci];
+        for (int k = 0; k < dots.size(); k++) {
+          dots.get(k).setBackground(Ui.bg(a, Annots.COLORS[k], 999, k == ci ? Theme.text : 0x00000000));
+        }
+        ViewUI.penRun(paint);
+      });
+      dot.setBackground(Ui.bg(a, Annots.COLORS[i], 999, i == 0 ? Theme.text : 0x00000000));
+      dots.add(dot);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Theme.dp(a, 30), Theme.dp(a, 30));
+      lp.setMarginEnd(Theme.dp(a, 12));
+      r2.addView(dot, lp);
+    }
+    r2.addView(Ui.tv(a, "إصبعان للتحريك والتكبير", 12, Theme.muted, 400));
+    p.addView(r1);
+    p.addView(Ui.gap(a, 8));
+    p.addView(r2);
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    lp.setMargins(Theme.dp(a, 12), 0, Theme.dp(a, 12), Theme.dp(a, 76));
+    root.addView(p, lp);
+    penPanel = p;
+    paint.run();
+  }
+
+  static void penRun(Runnable r) { r.run(); }
+
+  static void penClose(ViewerActivity a) {
+    if (penPanel != null) { a.rootView().removeView(penPanel); penPanel = null; }
+    a.scroller().setPen(-1, 0);
+  }
+
+  static void penSave(final ViewerActivity a) {
+    final List<Annots.Mark> marks = new java.util.ArrayList<>(a.scroller().marks());
+    if (marks.isEmpty()) { Ui.toast(a, "لا يوجد تظليل بعد"); return; }
+    final java.io.File tmp = Files.temp(a, a.docName());
+    a.job("جارٍ حفظ التظليل…", () -> { Annots.writeInto(a.doc(), tmp, marks); return tmp; }, () -> {
+      String base = a.docName() == null ? "Mango-PDF" : a.docName().replaceAll("(?i)\\.pdf$", "");
+      final String nm = base + "-مظلل.pdf";
+      a.saveAs(tmp, nm, () -> DoneSheet.show(a, tmp, nm, "التظليل صار جزءًا من الملف", null));
+    });
+  }
+
   static void spread(final ViewerActivity a) {
     boolean on = !a.scroller().isSpread();
     a.scroller().setSpread(on);
@@ -337,6 +426,7 @@ public final class ViewUI {
     c.addView(row(a, R.drawable.ic_visibility, a.awakeOn() ? "إبقاء الشاشة مضاءة: مفعّل" : "إبقاء الشاشة مضاءة",
         v -> { d.dismiss(); awake(a); }));
     c.addView(row(a, R.drawable.ic_sync, "قفل الاتجاه", v -> { d.dismiss(); orient(a); }));
+    c.addView(row(a, R.drawable.ic_draw, "تظليل وقلم", v -> { d.dismiss(); pen(a); }));
     c.addView(row(a, R.drawable.ic_view_agenda, a.scroller().isBook() ? "إنهاء وضع الكتاب" : "وضع الكتاب",
         v -> { d.dismiss(); boolean on = !a.scroller().isBook(); a.scroller().setBook(on);
                Ui.toast(a, on ? "وضع الكتاب: اضغط حافة الصفحة أو اسحب لتقلب" : "عاد التمرير العادي"); }));

@@ -178,4 +178,18 @@ public class DocTest {
       assertTrue(d.getDocumentInformation().getTitle() == null);
     }
   }
+
+  @Test public void marksAreWrittenIntoThePdf() throws Exception {
+    java.util.List<Annots.Mark> ms = new java.util.ArrayList<>();
+    Annots.Mark m = new Annots.Mark(); m.page = 0; m.type = Annots.HIGHLIGHT; m.color = Annots.COLORS[0];
+    m.pts = new float[]{0.1f, 0.3f, 0.6f, 0.3f};
+    ms.add(m);
+    Annots.Mark p = new Annots.Mark(); p.page = 4; p.type = Annots.PEN; p.color = Annots.COLORS[3];
+    p.pts = new float[]{0.2f, 0.2f, 0.4f, 0.5f, 0.6f, 0.3f};
+    ms.add(p);
+    File o = out("marked.pdf");
+    assertEquals(2, Annots.writeInto(sample, o, ms));
+    assertEquals(6, Doc.meta(o, null).pages);
+    assertTrue(o.length() > sample.length());
+  }
 }

@@ -40,12 +40,15 @@ public class ToolsActivity extends BaseActivity {
     f.addView(sc, new FrameLayout.LayoutParams(-1, -1));
     watchInsets(f);
     setContentView(f);
+    adaptWidth(content);
     build();
   }
 
   @Override protected void onInsets(int top, int bottom) {
     if (content != null) content.setPadding(Theme.dp(this, 18), top + Theme.dp(this, 8), Theme.dp(this, 18), bottom + Theme.dp(this, 26));
   }
+
+  @Override protected void onResized() { adaptWidth(content); }
 
   @Override protected File sourceFile() { return pdf; }
   @Override protected String sourceName() { return name; }
