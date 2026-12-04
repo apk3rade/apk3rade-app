@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+android {
+  testOptions { unitTests { includeAndroidResources = true } }
+  namespace 'online.mangoad.apk3rade.dev'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'online.mangoad.apk3rade.dev'
+    minSdk 29
+    targetSdk 35
+    versionCode 9
+    versionName '0.4.3'
+  }
+  signingConfigs { release {
+    storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
+    storePassword System.getenv('KS_PASS')
+    keyAlias 'ebekarabi'
+    keyPassword System.getenv('KS_PASS')
+  } }
+  buildTypes { release {
+    minifyEnabled false
+    shrinkResources false
+    signingConfig signingConfigs.release
+  } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
+}
+dependencies {
+  implementation project(':core')
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.13'
+  testImplementation 'androidx.test:core:1.5.0'
+}

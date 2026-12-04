@@ -1,0 +1,120 @@
+package online.mangoad.apk3rade;
+
+import online.mangoad.core.*;
+
+import android.content.Context;
+import android.content.Intent;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
+
+final class DetailScreen extends Screen {
+  String slug; AppItem item; FrameLayout root; ProgBtn btn;
+  final Runnable lis = () -> { if (btn != null && item != null) updateButton(); };
+  DetailScreen(String slug, AppItem preload) { this.slug = slug; this.item = preload; }
+  @Override View create() {
+    root = new FrameLayout(a); title = item != null ? item.name : "";
+    if (item != null) render(); else loading();
+    fetch(); return root;
+  }
+  void loading() { root.removeAllViews(); LinearLayout l = U.col(a); l.addView(U.appBar(a, "", () -> a.pop(), 0, null)); ProgressBar pb = new ProgressBar(a); pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(T.primary)); FrameLayout f = new FrameLayout(a); f.addView(pb, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); l.addView(f, new LinearLayout.LayoutParams(-1, 0, 1)); root.addView(l); }
+  void fetch() {
+    Net.swr(Api.uApp(slug), new Net.Swr() {
+      public void data(String j, boolean cached) { try { item = Api.app(j); title = item.name; render(); } catch (Exception e) { if (item == null) showErr(); } }
+      public void fail(String e, boolean had) { if (item == null) showErr(); }
+    });
+  }
+  void showErr() { root.removeAllViews(); LinearLayout l = U.col(a); l.addView(U.appBar(a, "", () -> a.pop(), 0, null)); l.addView(U.errorView(a, "لا يوجد اتصال بالإنترنت", () -> { loading(); fetch(); }), new LinearLayout.LayoutParams(-1, 0, 1)); root.addView(l); }
+  @Override void onShow() { Dl.listeners.add(lis); if (item != null && btn != null) updateButton(); }
+  @Override void onHide() { Dl.listeners.remove(lis); }
+  LinearLayout.LayoutParams side(int top) { LinearLayout.LayoutParams p = U.lp(-1, -2); p.setMargins(T.dp(a, 16), T.dp(a, top), T.dp(a, 16), 0); return p; }
+  void render() {
+    Context c = a; AppItem it = item; root.removeAllViews();
+    LinearLayout page = U.col(c);
+    page.addView(U.appBar(c, "", () -> a.pop(), R.drawable.ic_share, v -> share()));
+    ScrollView sv = new ScrollView(c); sv.setClipToPadding(false);
+    LinearLayout col = U.col(c); col.setPadding(0, T.dp(c, 4), 0, T.dp(c, 24));
+    // header
+    LinearLayout head = U.row(c); head.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); head.setGravity(Gravity.TOP);
+    ImageView ic = Cards.iconView(c, 96); Net.image(ic, it.icon, 300); head.addView(ic, new LinearLayout.LayoutParams(T.dp(c, 96), T.dp(c, 96)));
+    LinearLayout m = U.col(c); m.setPadding(T.dp(c, 16), T.dp(c, 4), 0, 0);
+    m.addView(U.tv(c, it.name, 22, T.text, 700, 29));
+    if (!it.dev.isEmpty()) m.addView(U.tv(c, it.dev, 15, T.link, 600, 22), U.lpm(-2, -2, 2));
+    LinearLayout bd = U.row(c);
+    if (!it.cat.isEmpty()) bd.addView(U.badge(c, it.cat, 0));
+    LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, "مجاني", 1), gp);
+    m.addView(bd, U.lpm(-2, -2, 8));
+    head.addView(m, new LinearLayout.LayoutParams(0, -2, 1)); col.addView(head);
+    // facts strip
+    LinearLayout facts = U.row(c);
+    fact(facts, "الحجم", Fmt.size(it)); fact(facts, "الإصدار", it.version); fact(facts, "يعمل على", Fmt.minAndroid(it.minAndroid)); fact(facts, "آخر تحديث", Fmt.date(it.updated));
+    LinearLayout fw = U.col(c); View t1 = new View(c); t1.setBackgroundColor(T.line); fw.addView(t1, U.lp(-1, 1)); facts.setPadding(0, T.dp(c, 12), 0, T.dp(c, 12)); fw.addView(facts); View b1 = new View(c); b1.setBackgroundColor(T.line); fw.addView(b1, U.lp(-1, 1));
+    LinearLayout.LayoutParams fp = side(20); col.addView(fw, fp);
+    // screenshots
+    if (!it.shots.isEmpty()) {
+      col.addView(U.section(c, "لقطات الشاشة", null, 0, null), side(16));
+      HorizontalScrollView hs = new HorizontalScrollView(c); hs.setHorizontalScrollBarEnabled(false); LinearLayout r = U.row(c); r.setPadding(T.dp(c, 16), T.dp(c, 4), T.dp(c, 16), 0);
+      for (int si = 0; si < it.shots.size(); si++) {
+        final int idx = si; ImageView iv = new ImageView(c); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setBackground(U.bg(c, T.elevated, 14, T.line)); Cards.round(iv, 14);
+        Net.image(iv, it.shots.get(si), 600); iv.setOnClickListener(v -> a.push(new ViewerScreen(it.shots, idx))); U.press(iv);
+        LinearLayout.LayoutParams p = U.lp(T.dp(c, 150), T.dp(c, 266)); p.setMarginEnd(T.dp(c, 12)); r.addView(iv, p);
+      }
+      hs.addView(r); col.addView(hs, U.lp(-1, -2));
+    }
+    // about
+    if (!it.desc.isEmpty()) {
+      col.addView(U.section(c, "عن التطبيق", null, 0, null), side(20));
+      TextView d = U.tv(c, it.desc.replace("\r", "").trim(), 15, T.muted, 400, 24); d.setMaxLines(3); d.setEllipsize(TextUtils.TruncateAt.END);
+      col.addView(d, side(4));
+      TextView more = U.tv(c, "المزيد", 14, T.link, 600, 20); more.setPadding(0, T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
+      more.setOnClickListener(v -> { boolean x = d.getMaxLines() == 3; d.setMaxLines(x ? 10000 : 3); more.setText(x ? "أقل" : "المزيد"); });
+      col.addView(more, side(0));
+    }
+    // what's new
+    if (!it.changelog.isEmpty() || !it.versions.isEmpty()) {
+      LinearLayout wn = U.row(c); wn.addView(U.headline(c, "ما الجديد"), new LinearLayout.LayoutParams(0, -2, 1)); wn.addView(U.caption(c, "الإصدار " + it.version));
+      wn.setMinimumHeight(T.dp(c, 40)); col.addView(wn, side(8));
+      if (!it.changelog.isEmpty()) col.addView(U.body(c, it.changelog.replace("\r", "").trim()), side(4));
+      for (String[] v : it.versions) {
+        LinearLayout b = U.col(c); b.setPadding(T.dp(c, 14), T.dp(c, 12), T.dp(c, 14), T.dp(c, 12)); b.setBackground(U.bg(c, T.surface, 16, T.line));
+        String dt = Fmt.dateFull(v[1]); b.addView(U.tv(c, "الإصدار " + v[0] + (dt.isEmpty() ? "" : " · " + dt), 15, T.text, 600, 22));
+        if (!v[2].isEmpty()) b.addView(U.caption(c, v[2]), U.lpm(-1, -2, 4));
+        col.addView(b, side(12));
+      }
+    }
+    sv.addView(col); page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+    // sticky action bar
+    LinearLayout bar = U.col(c); bar.setBackgroundColor(T.surface); View ln = new View(c); ln.setBackgroundColor(T.line); bar.addView(ln, U.lp(-1, 1));
+    btn = new ProgBtn(c); btn.setOnClickListener(v -> Act.click(a, item, () -> updateButton()));
+    LinearLayout.LayoutParams bp = U.lp(-1, T.dp(c, 52)); bp.setMargins(T.dp(c, 16), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12)); bar.addView(btn, bp);
+    page.addView(bar, U.lp(-1, -2));
+    root.addView(page); updateButton();
+  }
+  void updateButton() {
+    int s = Act.state(a, item); String sz = Fmt.size(item);
+    switch (s) {
+      case Act.RUNNING: { Dl.Rec r = Dl.byApp(item.slug, item.version); int p = Act.pct(a, item); btn.set(Act.label(s, p), 0, true, p / 100f); break; }
+      case Act.INSTALL: btn.set("تثبيت", 0, false, 1); break;
+      case Act.OPEN: btn.set("فتح", 0, false, 1); break;
+      case Act.RESUME: btn.set("استئناف التنزيل", R.drawable.ic_download, false, 1); break;
+      case Act.UPDATE: btn.set("تحديث" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1); break;
+      default: btn.set("تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
+    }
+  }
+  void share() {
+    try {
+      Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain");
+      i.putExtra(Intent.EXTRA_TEXT, item.name + " على إيبك عربي\n" + (item.pageUrl.isEmpty() ? Net.HOME + "app/" + item.slug : item.pageUrl));
+      a.startActivity(Intent.createChooser(i, "مشاركة التطبيق"));
+    } catch (Throwable t) { }
+  }
+  void fact(LinearLayout r, String k, String v) {
+    if (v == null || v.isEmpty()) return;
+    if (r.getChildCount() > 0) { View d = new View(a); d.setBackgroundColor(T.line); r.addView(d, U.lp(1, T.dp(a, 40))); }
+    LinearLayout b = U.col(a); b.setGravity(Gravity.CENTER_HORIZONTAL);
+    TextView tv = U.tv(a, v, 16, T.text, 700, 22); tv.setSingleLine(true); tv.setEllipsize(TextUtils.TruncateAt.END); tv.setGravity(Gravity.CENTER); tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); b.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+    TextView lb = U.tv(a, k, 12.5f, T.muted, 400, 18); lb.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); lb.setGravity(Gravity.CENTER); b.addView(lb, new LinearLayout.LayoutParams(-1, -2));
+    r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+  }
+}

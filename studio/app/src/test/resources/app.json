@@ -1,0 +1,39 @@
+{
+ "id": 15,
+ "slug": "com.mrtl.app",
+ "name": "مرتّل",
+ "package": "com.mrtl.app",
+ "version": "1.0",
+ "size": "6 MB",
+ "size_mb": 6,
+ "category": "إسلاميات",
+ "icon_url": "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/icons/20261105_045656_60631902.webp",
+ "short_desc": "نظرة عامة تطبيق قرآن خفيف من Klencod: سور وأجزاء، وضع نهاري وليلي، مشغل صوتي، وبحث في الآيات. أندرويد 10+، 6 ميجابايت. مرتّل تطبيق من Klenco",
+ "downloads": 3,
+ "rating": 0,
+ "rating_count": 0,
+ "updated_at": "2026-12-03T06:45:53-05:00",
+ "url": "https://apk3rade.mangoad.online/app/com.mrtl.app",
+ "description": "نظرة عامة\r\n\r\nتطبيق قرآن خفيف من Klencod: سور وأجزاء، وضع نهاري وليلي، مشغل صوتي، وبحث في الآيات. أندرويد 10+، 6 ميجابايت.\r\n\r\nمرتّل تطبيق من Klencod لقراءة القرآن الكريم وحفظه بالتجويد، كما جاء في سجل المطور. الإصدار 1.0 حجمه 6 ميجابايت ويتطلب أندرويد 10 أو أحدث، مجاني وبدون إعلانات بحسب الصفحة. نكتب هنا ما رأيناه في اللقطات فقط، ونترك المراجعة للقارئ.\r\n\r\nالمميزات\r\n\r\nتبدأ الشاشة الرئيسية بعنوان «القرآن الكريم» ومدخلين: «السور» و«الأجزاء»، وتحتهما خدمات: بحث في القرآن، واستماع، وتحميل، واختيار الخط. القراءة بنص مشكّل في وضعين: فاتح للنهار وداكن لليل.\r\n\r\nفي الاستماع ظهر مشغل لسورة الفلق باسم القارئ عبد الباسط عبد الصمد برواية حفص عن عاصم، بأزرار التشغيل والإيقاف والتقديم والرجوع وشريط التقدم. ولم نر قائمة القراء كاملة. والبحث يعرض الآيات المطابقة لما تكتبه، وظهر في اللقطة مثال لآية الكرسي.\r\n\r\nلا يظهر في اللقطات اختبار للحفظ ولا تصحيح للتلاوة ولا خطة حفظ جاهزة ولا تفسير، فلا نذكر شيئاً منها. وإن كنت تحفظ فالتلقي من معلم مجاز هو الأصل، والتطبيق مساعد.\r\n\r\nالمتطلبات\r\nالإصدار: 1.0\r\nالحجم: 6 ميجابايت\r\nأندرويد: 10 أو أحدث\r\nالفئة: إسلاميات\r\nالمطور: Klencod\r\nالسعر: مجاني بدون إعلانات\r\n\r\nطريقة التثبيت\r\n1. اضغط التحميل وانتظر عداد الخمس ثوانٍ ليبدأ تنزيل com.mrtl.app.apk (6 ميجابايت).\r\n2. افتح الملف من إشعار التنزيل وفعّل السماح بالتثبيت إن طلبه أندرويد.\r\n3. اضغط «تثبيت» ثم «فتح».\r\n4. من الشاشة الرئيسية اختر الوضع الفاتح أو الداكن وحجم الخط من «اختيار الخط» قبل أن تبدأ القراءة.\r\n\r\nأسئلة شائعة\r\nس: من القارئ المتاح؟\r\nج: ظهر في اللقطات الشيخ عبد الباسط عبد الصمد برواية حفص عن عاصم. لم نرَ قائمة القراء كلها.\r\nس: هل يعمل بدون إنترنت؟\r\nج: قسم «تحميل» يوحي بإمكان حفظ التلاوة للاستماع لاحقاً، لكننا لم نختبره.\r\nس: هل أعتمد عليه وحده في التجويد؟\r\nج: لا. التطبيق للمساعدة، والتلقي من معلم هو الأصل.\r\nس: وجدت خطأ في النص أو الصوت، ماذا أفعل؟\r\nج: أبلغنا من صفحة التواصل واذكر السورة والآية، ونرسله للمطور.",
+ "changelog": "تطبيق مرتل لقراءة وحفظ القرآن بالتجويد",
+ "min_android": "10.0+",
+ "cpu_arch": "Universal",
+ "sha256": null,
+ "screenshots": [
+  "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/screenshots/20261105_045737_79231f3a.webp",
+  "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/screenshots/20261105_045737_fea94535.webp",
+  "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/screenshots/20261105_045737_a34e2699.webp",
+  "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/screenshots/20261105_045738_7b7b9736.webp",
+  "https://jjfplakrmjhusigmxlux.supabase.co/storage/v1/object/public/images/screenshots/20261105_045738_30e3a5c7.webp"
+ ],
+ "download_url": "https://apk3rade.mangoad.online/download/com.mrtl.app",
+ "direct_apk_url": null,
+ "developer": {
+  "id": 3,
+  "name": "Klencod",
+  "verified": true,
+  "url": "https://apk3rade.mangoad.online/dev/3"
+ },
+ "versions": [],
+ "created_at": "2026-11-05T01:58:23-05:00"
+}
