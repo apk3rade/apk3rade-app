@@ -21,6 +21,15 @@ public abstract class BaseActivity extends Activity {
   protected String pendingName;
   protected Runnable afterSave;
   protected int pendingTool;
+  /** A second document, picture or attachment chosen for a two-file tool. */
+  public File otherFile;
+  public String otherName;
+  public File imageFile;
+  public File anyFile;
+  public String anyName;
+  public Runnable afterOther;
+  /** Feature waiting for a document to be picked. */
+  protected int pendingFeat;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -103,7 +112,32 @@ public abstract class BaseActivity extends Activity {
       final int tool = pendingTool;
       final String nm = Files.name(this, u);
       job("جارٍ فتح الملف…", () -> Files.cache(BaseActivity.this, u), new Done() {
-        @Override public void ok(Object v) { Tools.run(BaseActivity.this, tool, (File) v, nm, 0); }
+        @Override public void ok(Object v) {
+          File f = (File) v;
+          if (pendingFeat != 0) {
+            Feat feat = Feat.by(pendingFeat);
+            pendingFeat = 0;
+            if (feat != null) { FeatUI.open(BaseActivity.this, feat, f, nm, 0); return; }
+          }
+          Tools.run(BaseActivity.this, tool, f, nm, 0);
+        }
+        @Override public void fail(String m) { error(m); }
+      });
+      return;
+    }
+    if (req == Files.OPEN_OTHER || req == Files.OPEN_IMG || req == Files.OPEN_ANY) {
+      if (res != RESULT_OK || data == null || data.getData() == null) return;
+      final Uri u = data.getData();
+      Files.keepAccess(this, data);
+      final int code = req;
+      final String nm = Files.name(this, u);
+      job("جارٍ تجهيز الملف…", () -> code == Files.OPEN_OTHER ? Files.cache(this, u) : Files.cacheAny(this, u, nm), new Done() {
+        @Override public void ok(Object v) {
+          if (code == Files.OPEN_OTHER) { otherFile = (File) v; otherName = nm; }
+          else if (code == Files.OPEN_IMG) { imageFile = (File) v; }
+          else { anyFile = (File) v; anyName = nm; }
+          if (afterOther != null) afterOther.run();
+        }
         @Override public void fail(String m) { error(m); }
       });
       return;

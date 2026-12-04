@@ -19,7 +19,8 @@ import java.security.MessageDigest;
 
 /** Storage plumbing: SAF picking, cache copies, saving through the system picker, sharing. */
 public final class Files {
-  public static final int OPEN = 1101, OPEN_MULTI = 1102, SAVE = 1103, OPEN_TOOL = 1104, MERGE_PICK = 1105;
+  public static final int OPEN = 1101, OPEN_MULTI = 1102, SAVE = 1103, OPEN_TOOL = 1104, MERGE_PICK = 1105,
+      OPEN_OTHER = 1106, OPEN_IMG = 1107, OPEN_ANY = 1108;
 
   public static void pick(Activity a, int req) {
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -38,6 +39,43 @@ public final class Files {
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
     a.startActivityForResult(i, req);
+  }
+
+  public static void pickImage(Activity a, int req) {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("image/*");
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    a.startActivityForResult(i, req);
+  }
+
+  public static void pickAny(Activity a, int req) {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("*/*");
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    a.startActivityForResult(i, req);
+  }
+
+  /** Copies any picked document (not only PDFs) into cache and keeps its real name. */
+  public static File cacheAny(Context c, Uri u, String name) throws Exception {
+    File f = new File(work(c), hash(u.toString()) + "-" + (name == null ? "file" : name.replaceAll("[\\/:*?\"<>|]", "-")));
+    if (f.exists() && f.length() > 0) return f;
+    try (InputStream in = c.getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(f)) {
+      if (in == null) throw new Exception("تعذّر قراءة الملف");
+      byte[] b = new byte[64 * 1024];
+      int n;
+      while ((n = in.read(b)) > 0) out.write(b, 0, n);
+    }
+    return f;
+  }
+
+  public static void shareFile(Activity a, File f, String mime, String title) {
+    Intent i = new Intent(Intent.ACTION_SEND);
+    i.setType(mime);
+    i.putExtra(Intent.EXTRA_STREAM, shareUri(a, f));
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    a.startActivity(Intent.createChooser(i, title));
   }
 
   public static void keepAccess(Activity a, Intent data) {

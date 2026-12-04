@@ -5,43 +5,38 @@ import android.app.Dialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** The route from the free build to the paid one: what the Gold build adds, and where to get it. */
+import java.util.List;
+
+/** The route from the free build to the paid one: the 25 Gold features and where to get them. */
 public final class Gold {
   public static final String STORE = "https://apk3rade.mangoad.online/";
   public static final String LISTING = STORE + "app/online.mangoad.mangopdf.gold";
 
   public static boolean unlocked() { return BuildConfig.GOLD; }
 
-  static final String[][] FEATURES = {
-      {"دمج بلا حدود", "اجمع أي عدد من ملفات PDF في ملف واحد بالترتيب الذي تريده"},
-      {"حماية بكلمة سر", "أضف كلمة سر لفتح الملف، أو أزلها من ملف محمي"},
-      {"ضغط الملف", "قلّل حجم الملفات الكبيرة مع الحفاظ على وضوح الصفحات"},
-      {"تصدير الصفحات صورًا", "حوّل أي صفحة أو الملف كله إلى صورة PNG أو JPG"},
-      {"ترقيم الصفحات", "أرقام صفحات في المكان والشكل اللذين تختارهما"},
-      {"علامة مائية كاملة", "تحكم في الموضع والحجم والشفافية والتكرار"},
-      {"توقيعات محفوظة", "احفظ توقيعك مرة واحدة واستخدمه في أي ملف"},
-      {"بلا توقيع المتجر", "الملفات التي تحفظها تخرج نظيفة بدون سطر «صُنع بواسطة»"},
-  };
-
   public static void sheet(final Activity a) {
     LinearLayout c = Ui.col(a);
     c.setPadding(0, Theme.dp(a, 4), 0, 0);
 
-    TextView lead = Ui.body(a, "النسخة المجانية تعمل بلا حدود في القراءة والتنظيم. النسخة الذهبية تضيف أدوات الملفات الكبيرة:");
+    TextView lead = Ui.body(a, "النسخة المجانية فيها " + Arabic.num(Feat.count(false))
+        + " ميزة تعمل بلا حدود. النسخة الذهبية تضيف " + Arabic.num(Feat.count(true)) + " ميزة:");
     c.addView(lead);
+    c.addView(Ui.gap(a, 4));
 
-    for (String[] f : FEATURES) {
+    List<Feat> gold = Feat.all();
+    for (Feat f : gold) {
+      if (!f.gold) continue;
       LinearLayout r = Ui.row(a);
-      r.setPadding(0, Theme.dp(a, 9), 0, Theme.dp(a, 9));
+      r.setPadding(0, Theme.dp(a, 8), 0, Theme.dp(a, 8));
       r.addView(Ui.icon(a, R.drawable.ic_check, Theme.gold, 18));
       LinearLayout t = Ui.col(a);
       t.setPadding(Theme.dp(a, 10), 0, 0, 0);
-      t.addView(Ui.label(a, f[0]));
-      t.addView(Ui.caption(a, f[1]));
+      t.addView(Ui.label(a, f.name));
+      t.addView(Ui.caption(a, f.desc));
       r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
       c.addView(r);
     }
@@ -60,7 +55,11 @@ public final class Gold {
     browse.setOnClickListener(v -> open(a, STORE));
     c.addView(browse, new LinearLayout.LayoutParams(-1, -2));
 
-    Dialog d = Ui.sheet(a, "النسخة الذهبية", c);
+    ScrollView sc = new ScrollView(a);
+    sc.setVerticalScrollBarEnabled(false);
+    sc.addView(c);
+    sc.setLayoutParams(new LinearLayout.LayoutParams(-1, Theme.dp(a, 520)));
+    Dialog d = Ui.sheet(a, "النسخة الذهبية", sc);
     d.show();
   }
 
@@ -73,10 +72,10 @@ public final class Gold {
   /** A locked tool tapped in the free build: say what it is and offer the way up. */
   public static void locked(Activity a, String tool) {
     LinearLayout c = Ui.col(a);
-    TextView t = Ui.body(a, "«" + tool + "» متاح في النسخة الذهبية من Mango PDF.");
+    TextView t = Ui.body(a, "«" + tool + "» من ميزات النسخة الذهبية من Mango PDF.");
     c.addView(t);
     c.addView(Ui.gap(a, 4));
-    c.addView(Ui.caption(a, "باقي الأدوات تعمل في النسخة المجانية بلا حدود."));
+    c.addView(Ui.caption(a, "النسخة المجانية فيها " + Arabic.num(Feat.count(false)) + " ميزة تعمل بلا حدود."));
     TextView go = Ui.button(a, "اعرف ما في النسخة الذهبية", 0, false, v -> sheet(a));
     c.addView(go, Ui.lpm(a, -1, -2, 16));
     Ui.sheet(a, tool, c).show();

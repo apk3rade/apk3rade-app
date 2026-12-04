@@ -135,7 +135,13 @@ public class MainActivity extends BaseActivity {
     content.addView(Ui.gap(this, 24));
 
     // ---- tools
-    content.addView(Ui.headline(this, "الأدوات"));
+    LinearLayout tHead = Ui.row(this);
+    tHead.addView(Ui.headline(this, "الأدوات"), new LinearLayout.LayoutParams(0, -2, 1));
+    TextView all = Ui.tv(this, Arabic.num(Feat.total()) + " ميزة ›", 13, Theme.primary, 700);
+    all.setPadding(Theme.dp(this, 8), Theme.dp(this, 4), Theme.dp(this, 4), Theme.dp(this, 4));
+    all.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class)));
+    tHead.addView(all);
+    content.addView(tHead);
     content.addView(Ui.gap(this, 10));
     content.addView(toolsGrid());
     content.addView(Ui.gap(this, 22));
@@ -205,7 +211,7 @@ public class MainActivity extends BaseActivity {
     h.setPadding(0, 0, Theme.dp(this, 8), 0);
     top.addView(h);
     c.addView(top);
-    TextView p = Ui.tv(this, "دمج بلا حدود، حماية بكلمة سر، ضغط، تصدير صور، ترقيم، وتوقيعات محفوظة.", 13, Theme.muted, 400, 20);
+    TextView p = Ui.tv(this, "٢٥ ميزة إضافية: تعبئة النماذج، ترتيب الكتيّب، الرأس والتذييل، ترقيم بيتس، التوقيعات المحفوظة، وأكثر.", 13, Theme.muted, 400, 20);
     p.setPadding(0, Theme.dp(this, 8), 0, 0);
     c.addView(p);
     TextView b = Ui.tv(this, "اعرف الفرق", 14, Theme.gold, 700);

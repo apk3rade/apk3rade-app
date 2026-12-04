@@ -17,6 +17,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -43,6 +44,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
   private int[] hits = new int[0];
   private int hitAt;
   private String query = "";
+  private boolean awake;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -99,6 +101,8 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     zoomLabel.setOnClickListener(v -> scroll.fitWidth());
     bottomBar.addView(zoomLabel);
     bottomBar.addView(Ui.spacer(this), new LinearLayout.LayoutParams(0, 1, 1));
+    bottomBar.addView(Ui.iconBtn(this, R.drawable.ic_sticky_note_2, Theme.text, 22, v -> ViewUI.marks(this)));
+    bottomBar.addView(Ui.iconBtn(this, R.drawable.ic_tune, Theme.text, 22, v -> ViewUI.reading(this)));
     bottomBar.addView(Ui.iconBtn(this, R.drawable.ic_view_agenda, Theme.text, 22, v -> organize()));
     bottomBar.addView(Ui.iconBtn(this, R.drawable.ic_share, Theme.text, 22, v -> {
       if (pdf != null) Files.share(this, pdf, "مشاركة الملف");
@@ -132,6 +136,7 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
     searchBar.addView(searchInput, new LinearLayout.LayoutParams(0, -2, 1));
     searchCount = Ui.tv(this, "", 12, Theme.muted, 600);
     searchBar.addView(searchCount);
+    searchBar.addView(Ui.iconBtn(this, R.drawable.ic_format_list_numbered, Theme.text, 20, v -> ViewUI.results(this)));
     searchBar.addView(Ui.iconBtn(this, R.drawable.ic_arrow_upward, Theme.text, 20, v -> step(-1)));
     searchBar.addView(Ui.iconBtn(this, R.drawable.ic_arrow_downward, Theme.text, 20, v -> step(1)));
     root.addView(searchBar, new FrameLayout.LayoutParams(-1, Theme.dp(this, 56), Gravity.TOP));
@@ -347,12 +352,42 @@ public class ViewerActivity extends BaseActivity implements PdfScroll.L {
 
   private void more() {
     LinearLayout c = Ui.col(this);
+    c.addView(item(R.drawable.ic_format_list_numbered, "فهرس المستند", "انتقل بين الأقسام", v -> ViewUI.toc(this)));
+    c.addView(item(R.drawable.ic_sticky_note_2, "الإشارات المرجعية", "علّم الصفحات وارجع إليها", v -> ViewUI.marks(this)));
+    c.addView(item(R.drawable.ic_view_agenda, "شبكة الصفحات", "كل الصفحات في شاشة", v -> ViewUI.grid(this)));
+    c.addView(item(R.drawable.ic_content_copy, "نسخ نص الصفحة", null, v -> ViewUI.copyText(this)));
+    c.addView(item(R.drawable.ic_share, "مشاركة الصفحة صورة", "أرسل الصفحة كصورة PNG", v -> ViewUI.sharePage(this)));
+    c.addView(item(R.drawable.ic_palette, "نسخ الصفحة صورة", null, v -> ViewUI.copyPage(this)));
+    c.addView(item(R.drawable.ic_rotate_right, "تدوير الصفحة", "أدر الصفحة الحالية", v -> ViewUI.rotatePage(this)));
+    c.addView(item(R.drawable.ic_info, "خصائص المستند", "النوع والمنتج والمقاسات", v -> ViewUI.props(this)));
     c.addView(item(R.drawable.ic_view_agenda, "تنظيم الصفحات", "تدوير، حذف، وترتيب", v -> organize()));
     c.addView(item(R.drawable.ic_save, "حفظ نسخة", "احفظ الملف في مكان آخر", v -> saveAs(pdf, name, () -> Ui.toast(this, "تم الحفظ"))));
-    c.addView(item(R.drawable.ic_share, "مشاركة", "أرسل الملف لتطبيق آخر", v -> Files.share(this, pdf, "مشاركة الملف")));
+    c.addView(item(R.drawable.ic_share, "مشاركة الملف", "أرسل الملف لتطبيق آخر", v -> Files.share(this, pdf, "مشاركة الملف")));
     c.addView(item(R.drawable.ic_open_in_new, "فتح بتطبيق آخر", null, v -> Files.openWith(this, pdf)));
-    c.addView(item(R.drawable.ic_info, "خصائص الملف", null, v -> properties()));
-    Ui.sheet(this, name, c).show();
+    ScrollView sc = new ScrollView(this);
+    sc.setVerticalScrollBarEnabled(false);
+    sc.addView(c);
+    sc.setLayoutParams(new LinearLayout.LayoutParams(-1, Theme.dp(this, 470)));
+    Ui.sheet(this, name, sc).show();
+  }
+
+  // ---- used by the reader features
+  File doc() { return pdf; }
+  String docName() { return name; }
+  int pageNo() { return current; }
+  int total() { return count; }
+  PdfScroll scroller() { return scroll; }
+  String lastQuery() { return query; }
+  boolean awakeOn() { return awake; }
+  void setAwake(boolean on) { awake = on; }
+  String docId() { return uriStr != null ? Files.hash(uriStr) : Files.hash(pdf == null ? "doc" : pdf.getPath()); }
+
+  void reopen(File f, String nm) {
+    Intent i = new Intent(this, ViewerActivity.class);
+    i.putExtra(EXTRA_FILE, f.getPath());
+    i.putExtra(EXTRA_NAME, nm);
+    startActivity(i);
+    finish();
   }
 
   private View item(int icon, String title, String sub, View.OnClickListener l) {

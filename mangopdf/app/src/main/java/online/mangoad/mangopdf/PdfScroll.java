@@ -39,7 +39,10 @@ public class PdfScroll extends View {
   private PdfRenderer renderer;
   private int count;
   private float[] pw = new float[0], ph = new float[0];
-  private float[] top = new float[0];
+  private float[] top = new float[0], left = new float[0];
+  private boolean spread, auto;
+  private float autoSpeed = 60;
+  private long autoLast;
   private float zoom = 1f, fit = 1f, scale = 1f;
   private float offX, offY, contentW, contentH;
   private int vw, vh;
@@ -159,15 +162,23 @@ public class PdfScroll extends View {
     if (count == 0) { contentW = contentH = 0; return; }
     float maxPt = 1;
     for (int i = 0; i < count; i++) maxPt = Math.max(maxPt, pw[i]);
-    fit = (vw - pad * 2) / maxPt;
+    fit = (vw - pad * 2 - (spread ? gap : 0)) / (maxPt * (spread ? 2 : 1));
     scale = fit * zoom;
     top = new float[count];
-    float y = pad + getPaddingTop();
+    left = new float[count];
     contentW = 0;
-    for (int i = 0; i < count; i++) {
-      top[i] = y;
-      y += ph[i] * scale + gap;
-      contentW = Math.max(contentW, pw[i] * scale);
+    float y = pad + getPaddingTop();
+    int i = 0;
+    while (i < count) {
+      int b = spread && i + 1 < count ? i + 1 : -1;
+      float rowW = pw[i] * scale + (b >= 0 ? gap + pw[b] * scale : 0);
+      float rowH = Math.max(ph[i], b >= 0 ? ph[b] : 0) * scale;
+      float x = pad + Math.max(0, (vw - pad * 2 - rowW) / 2f);
+      top[i] = y; left[i] = x;
+      if (b >= 0) { top[b] = y; left[b] = x + pw[i] * scale + gap; }
+      contentW = Math.max(contentW, rowW);
+      y += rowH + gap;
+      i += spread ? 2 : 1;
     }
     contentH = y + pad + getPaddingBottom();
     offX = clamp(offX, 0, Math.max(0, contentW + pad * 2 - vw));
@@ -213,6 +224,51 @@ public class PdfScroll extends View {
 
   public void fitWidth() { zoomTo(1f); }
 
+  /** Zooms so one whole page is visible at once. */
+  public void fitPage() {
+    if (count == 0) return;
+    float h = Math.max(1, ph[Math.max(0, Math.min(count - 1, current))]);
+    float target = (vh - pad * 2 - getPaddingTop() - getPaddingBottom()) / (h * fit);
+    zoomTo(Math.max(0.6f, Math.min(8f, target)));
+  }
+
+  public void setSpread(boolean on) {
+    spread = on;
+    cache.evictAll();
+    reflow();
+    scrollToPage(current);
+    invalidate();
+  }
+
+  public boolean isSpread() { return spread; }
+
+  /** Scrolls on its own at the given pixels per second. */
+  public void setAutoScroll(boolean on, float pxPerSec) {
+    auto = on;
+    autoSpeed = pxPerSec;
+    autoLast = 0;
+    removeCallbacks(tick);
+    if (on) postOnAnimation(tick);
+  }
+
+  public boolean autoScrollOn() { return auto; }
+
+  private final Runnable tick = new Runnable() {
+    @Override public void run() {
+      if (!auto || count == 0) return;
+      long now = System.currentTimeMillis();
+      if (autoLast != 0) {
+        float dt = Math.min(0.12f, (now - autoLast) / 1000f);
+        offY = clamp(offY + autoSpeed * dt, 0, Math.max(0, contentH - vh));
+        reportPage();
+        invalidate();
+      }
+      autoLast = now;
+      if (offY < Math.max(0, contentH - vh) - 1) postOnAnimation(this);
+      else auto = false;
+    }
+  };
+
   private void queueSettle() {
     removeCallbacks(settleRunnable);
     postDelayed(settleRunnable, 200);
@@ -247,7 +303,7 @@ public class PdfScroll extends View {
       float y = top[i] - offY;
       if (y > vh) break;
       float w = pw[i] * scale, h = ph[i] * scale;
-      float x = pad + (contentW - w) / 2f - offX;
+      float x = left[i] - offX;
       box.set(x, y, x + w, y + h);
       c.drawRect(x + 1, y + 2, x + w + 1, y + h + 2, shadowPaint);
       c.drawRect(box, paperPaint);

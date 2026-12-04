@@ -66,4 +66,19 @@ public final class Arabic {
     }
     return b.toString();
   }
+
+  /** Arabic-Indic digits typed by an Arabic keyboard, turned back into ASCII digits. */
+  public static String digits(String s) {
+    if (s == null) return "";
+    StringBuilder b = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      int k = -1;
+      for (int j = 0; j < AR.length; j++) if (AR[j] == ch) k = j;
+      if (k >= 0) b.append((char) ('0' + k));
+      else if (ch == '\u066B' || ch == '\u060C') b.append(',');
+      else b.append(ch);
+    }
+    return b.toString();
+  }
 }
