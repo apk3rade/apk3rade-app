@@ -1,0 +1,31 @@
+name: Mango Browser key (one time)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  keygen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate the signing key and store it as repo secrets
+        env:
+          GH_TOKEN: ${{ secrets.TMP_ADMIN_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          if [ -z "$GH_TOKEN" ]; then echo "Temporary admin token missing."; exit 1; fi
+          if gh secret list | grep -q '^BROWSER_KEYSTORE_BASE64'; then
+            echo "BROWSER_KEYSTORE_BASE64 already exists. Refusing to create a new key."; exit 1
+          fi
+          PASS=$(openssl rand -hex 24)
+          echo "::add-mask::$PASS"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/browser.jks" -storetype PKCS12 -alias browser \
+            -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=Mango Browser, O=Mango Ad, C=EG" >/dev/null 2>&1
+          base64 -w0 "$RUNNER_TEMP/browser.jks" > "$RUNNER_TEMP/browser.b64"
+          gh secret set BROWSER_KEYSTORE_BASE64 < "$RUNNER_TEMP/browser.b64"
+          printf '%s' "$PASS" | gh secret set BROWSER_KEYSTORE_PASSWORD
+          echo "Public certificate fingerprint (SHA-256):"
+          keytool -list -v -keystore "$RUNNER_TEMP/browser.jks" -storepass "$PASS" 2>/dev/null | grep 'SHA256:' | head -1
+          rm -f "$RUNNER_TEMP/browser.jks" "$RUNNER_TEMP/browser.b64"
+          gh secret delete TMP_ADMIN_TOKEN
