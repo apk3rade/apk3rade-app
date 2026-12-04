@@ -1,0 +1,4 @@
+-keep class com.mangoad.comango.** { *; }
+-keep class com.yausername.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-dontwarn **

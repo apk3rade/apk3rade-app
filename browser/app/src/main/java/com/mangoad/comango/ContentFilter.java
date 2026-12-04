@@ -1,0 +1,216 @@
+package com.mangoad.comango;
+
+import android.content.Context;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Network + cosmetic filtering from EasyList/EasyPrivacy syntax (host-anchored subset) plus site-specific scripts. */
+final class ContentFilter {
+    private ContentFilter() {}
+
+    static final class Rule { String path; boolean third; }
+
+    static final Map<String, List<Rule>> HOST_RULES = new ConcurrentHashMap<>();
+    static final Set<String> EXCEPT = ConcurrentHashMap.newKeySet();
+    static final List<String> GENERIC_CSS = Collections.synchronizedList(new ArrayList<>());
+    static final Map<String, List<String>> SITE_CSS = new ConcurrentHashMap<>();
+    static volatile boolean ready = false;
+    static volatile int networkRules = 0, cosmeticRules = 0;
+
+    static void load(final Context c, final Runnable done) {
+        new Thread(() -> {
+            for (String f : new String[]{"easylist.txt", "easyprivacy.txt"}) {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(f), "UTF-8"))) {
+                    String l; while ((l = r.readLine()) != null) parse(l);
+                } catch (Exception ignored) {}
+            }
+            ready = true;
+            if (done != null) done.run();
+        }, "filter-load").start();
+    }
+
+    static void parse(String l) {
+        if (l.isEmpty() || l.charAt(0) == '!' || l.charAt(0) == '[') return;
+        int ci = l.indexOf("##");
+        if (ci >= 0) { cosmetic(l, ci); return; }
+        if (l.contains("#@#") || l.contains("#?#") || l.contains("#$#") || l.contains("#%#")) return;
+        boolean exc = l.startsWith("@@");
+        if (exc) l = l.substring(2);
+        if (!l.startsWith("||")) return;
+        String opts = "";
+        int d = l.indexOf('$');
+        if (d >= 0) { opts = l.substring(d + 1); l = l.substring(0, d); }
+        boolean third = false;
+        if (!opts.isEmpty()) {
+            for (String o : opts.split(",")) {
+                if (o.equals("third-party") || o.equals("3p")) third = true;
+                else if (o.equals("script") || o.equals("image") || o.equals("subdocument") || o.equals("xmlhttprequest")
+                    || o.equals("stylesheet") || o.equals("media") || o.equals("font") || o.equals("ping") || o.equals("popup") || o.equals("other") || o.equals("object")) { /* type ignored: block any type */ }
+                else return; // domain=, ~third-party, csp=, redirect etc: skip
+            }
+        }
+        String body = l.substring(2);
+        int end = body.length();
+        for (int i = 0; i < body.length(); i++) { char ch = body.charAt(i); if (ch == '/' || ch == '^' || ch == '*' || ch == '|' || ch == ':' || ch == '?') { end = i; break; } }
+        String host = body.substring(0, end).toLowerCase(Locale.US);
+        if (host.isEmpty() || host.indexOf('.') < 0) return;
+        String rest = body.substring(end);
+        String path = "";
+        if (!rest.isEmpty() && rest.charAt(0) != '^') {
+            if (rest.charAt(0) != '/') return;
+            String p = rest;
+            int star = p.indexOf('*');
+            if (p.contains("|") ) return;
+            if (star >= 0) p = p.substring(0, star);
+            int caret = p.indexOf('^');
+            if (caret >= 0) p = p.substring(0, caret);
+            path = p;
+            if (star >= 0 || caret >= 0) { /* prefix only; slightly broader than the rule */ if (path.length() < 4) return; }
+        }
+        if (exc) { if (path.isEmpty() && opts.isEmpty()) EXCEPT.add(host); return; }
+        Rule r = new Rule(); r.path = path; r.third = third;
+        List<Rule> list = HOST_RULES.get(host);
+        if (list == null) { list = new ArrayList<>(2); HOST_RULES.put(host, list); }
+        list.add(r);
+        networkRules++;
+    }
+
+    static boolean safeSel(String s) {
+        if (s.isEmpty() || s.length() > 300) return false;
+        if (s.indexOf(':') >= 0) {
+            String t = s.replace(":not(", "").replace(":has(", "").replace(":first-child", "").replace(":last-child", "").replace(":nth-child(", "").replace(":nth-of-type(", "").replace(":first-of-type", "");
+            if (t.indexOf(':') >= 0) return false;
+        }
+        return s.indexOf('{') < 0 && s.indexOf('}') < 0 && s.indexOf('\\') < 0 && s.indexOf("+js(") < 0;
+    }
+
+    static void cosmetic(String l, int ci) {
+        String sel = l.substring(ci + 2);
+        if (!safeSel(sel)) return;
+        String doms = l.substring(0, ci);
+        cosmeticRules++;
+        if (doms.isEmpty()) { GENERIC_CSS.add(sel); return; }
+        for (String d : doms.split(",")) {
+            if (d.isEmpty() || d.charAt(0) == '~' || d.indexOf('.') < 0) continue;
+            List<String> list = SITE_CSS.get(d);
+            if (list == null) { list = Collections.synchronizedList(new ArrayList<>()); SITE_CSS.put(d, list); }
+            list.add(sel);
+        }
+    }
+
+    static boolean thirdParty(String reqHost, String pageHost) {
+        if (pageHost == null || reqHost == null) return false;
+        return !(reqHost.equals(pageHost) || reqHost.endsWith("." + pageHost) || pageHost.endsWith("." + reqHost) || root(reqHost).equals(root(pageHost)));
+    }
+
+    static String root(String h) {
+        String[] p = h.split("\\.");
+        if (p.length <= 2) return h;
+        String last = p[p.length - 1], sl = p[p.length - 2];
+        boolean twoPart = last.length() == 2 && (sl.equals("co") || sl.equals("com") || sl.equals("org") || sl.equals("net") || sl.equals("gov") || sl.equals("ac"));
+        int n = twoPart ? 3 : 2;
+        StringBuilder sb = new StringBuilder();
+        for (int i = p.length - n; i < p.length; i++) { if (sb.length() > 0) sb.append('.'); sb.append(p[i]); }
+        return sb.toString();
+    }
+
+    /** True if this request should be blocked. */
+    static boolean block(String url, String host, String pageHost) {
+        if (host == null) return false;
+        if (AdBlock.blocked(host)) return !EXCEPT.contains(host);
+        if (!ready) return false;
+        String h = host;
+        boolean third = thirdParty(host, pageHost);
+        String path = null;
+        while (true) {
+            if (EXCEPT.contains(h)) return false;
+            List<Rule> rules = HOST_RULES.get(h);
+            if (rules != null) {
+                if (path == null) { int i = url.indexOf(host); path = i >= 0 ? url.substring(i + host.length()) : "/"; }
+                for (Rule r : rules) {
+                    if (r.third && !third) continue;
+                    if (r.path.isEmpty() || path.startsWith(r.path)) return true;
+                }
+            }
+            int dot = h.indexOf('.');
+            if (dot < 0 || h.indexOf('.', dot + 1) < 0) break;
+            h = h.substring(dot + 1);
+        }
+        return false;
+    }
+
+    // ---------- Scripts ----------
+    static String js(String s) { return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " "); }
+
+    static String cssChunks(Collection<String> sels, int per) {
+        StringBuilder sb = new StringBuilder("[");
+        List<String> all;
+        synchronized (sels) { all = new ArrayList<>(sels); }
+        for (int i = 0; i < all.size(); i += per) {
+            if (i > 0) sb.append(',');
+            sb.append('\'');
+            for (int k = i; k < Math.min(all.size(), i + per); k++) { if (k > i) sb.append(','); sb.append(js(all.get(k))); }
+            sb.append("{display:none!important}'");
+        }
+        return sb.append(']').toString();
+    }
+
+    private static String cachedGeneric;
+    static synchronized String genericChunks() {
+        if (!ready) return "[]";
+        if (cachedGeneric == null) cachedGeneric = cssChunks(GENERIC_CSS, 60);
+        return cachedGeneric;
+    }
+
+    static String siteCss(String host) {
+        List<String> acc = new ArrayList<>();
+        String h = host;
+        while (h != null) {
+            List<String> l = SITE_CSS.get(h);
+            if (l != null) synchronized (l) { acc.addAll(l); }
+            int dot = h.indexOf('.');
+            if (dot < 0 || h.indexOf('.', dot + 1) < 0) { l = SITE_CSS.get(h); break; }
+            h = h.substring(dot + 1);
+        }
+        return cssChunks(acc, 30);
+    }
+
+    /** Builds the document-start script for page loads. offHosts: shields disabled; noReels: hide Reels/Shorts. */
+    static String script(Set<String> offHosts, boolean noReels) {
+        StringBuilder off = new StringBuilder("[");
+        for (String h : offHosts) { if (off.length() > 1) off.append(','); off.append('\'').append(js(h)).append('\''); }
+        off.append(']');
+        return "(function(){try{var H=location.hostname.replace(/^www\\./,'');var OFF=" + off + ";"
+            + "if(OFF.indexOf(H)>=0||OFF.indexOf(location.hostname)>=0)return;"
+            + "var NOREELS=" + noReels + ";"
+            + "var GEN=" + genericChunks() + ";"
+            + "var st=document.createElement('style');st.id='cmg-css';(document.head||document.documentElement).appendChild(st);"
+            + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
+            + "add(GEN);" + SITE_JS + "}catch(e){}})();";
+    }
+
+    static final String SITE_JS =
+        "var yt=/(^|\\.)youtube\\.com$/.test(location.hostname);"
+        + "if(yt){"
+        + "add(['#masthead-ad,#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-display-ad-renderer,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-statement-banner-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-companion-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-ad-renderer,.ad-container,.video-ads,ytd-merch-shelf-renderer,#related ytd-ad-slot-renderer{display:none!important}']);"
+        + "if(NOREELS)add(['ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,a[href^=\"/shorts\"],ytd-guide-entry-renderer:has(a[title=\"Shorts\"]),ytd-mini-guide-entry-renderer[aria-label=\"Shorts\"],ytm-pivot-bar-item-renderer:has(.pivot-shorts){display:none!important}']);"
+        + "var strip=function(o){try{if(o&&typeof o==='object'){delete o.adPlacements;delete o.playerAds;delete o.adSlots;if(o.playerResponse)strip(o.playerResponse);}}catch(e){}return o};"
+        + "var oj=JSON.parse;JSON.parse=function(){return strip(oj.apply(this,arguments))};"
+        + "var of=Response.prototype.json;Response.prototype.json=function(){return of.apply(this,arguments).then(strip)};"
+        + "var pr;try{Object.defineProperty(window,'ytInitialPlayerResponse',{get:function(){return pr},set:function(v){pr=strip(v)},configurable:true})}catch(e){}"
+        + "setInterval(function(){var p=document.querySelector('.html5-video-player');var v=document.querySelector('video.html5-main-video')||document.querySelector('video');"
+        + "if(p&&v&&p.classList.contains('ad-showing')){v.muted=true;try{if(isFinite(v.duration)&&v.duration>0)v.currentTime=v.duration;v.playbackRate=16}catch(e){}}"
+        + "var b=document.querySelectorAll('.ytp-ad-skip-button,.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-overlay-close-button');for(var i=0;i<b.length;i++)b[i].click();},300);"
+        + "}"
+        + "var fb=/(^|\\.)(facebook|instagram)\\.com$/.test(location.hostname);"
+        + "if(fb){"
+        + "if(NOREELS)add(['a[href*=\"/reel/\"],a[href=\"/reels/\"],a[href*=\"/reels/\"],a[href*=\"/watch\"][role=\"link\"]:has(svg){display:none!important}']);"
+        + "var SP=/^(sponsored|ممول|إعلان ممول|مُموَّل|إعلان)$/i;"
+        + "var scan=function(){var ar=document.querySelectorAll('div[role=\"article\"],article,div[data-pagelet^=\"FeedUnit\"]');"
+        + "for(var i=0;i<ar.length;i++){var a=ar[i];if(a.__cmgd)continue;a.__cmgd=1;var sp=a.querySelectorAll('span,a,div[aria-label]');"
+        + "for(var k=0;k<sp.length&&k<400;k++){var t=(sp[k].textContent||'').trim();if(t.length<14&&SP.test(t)){a.style.setProperty('display','none','important');break}}}};"
+        + "setInterval(scan,1200);"
+        + "}"
+        + "if(/(^|\\.)tiktok\\.com$/.test(location.hostname)){add(['[data-e2e=\"feed-ad\"],[class*=\"DivAdContainer\"],[class*=\"ad-banner\"]{display:none!important}']);}";
+}
