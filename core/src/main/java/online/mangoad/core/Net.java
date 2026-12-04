@@ -66,6 +66,7 @@ public final class Net {
       c.setConnectTimeout(10000); c.setReadTimeout(15000);
       c.setRequestProperty("User-Agent", ua()); c.setRequestProperty("Cookie", cookie()); c.setRequestProperty("Accept-Language", "ar");
       int code = c.getResponseCode();
+      if (code >= 500 && attempt == 0) { try { Thread.sleep(400); } catch (InterruptedException e) { } continue; }
       if (code >= 400) throw new IOException("HTTP " + code);
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) o.write(buf, 0, n); }

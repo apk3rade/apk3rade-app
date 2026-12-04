@@ -35,7 +35,7 @@ final class Act {
   static void click(MainActivity a, AppItem it, Runnable refresh) {
     try {
       int s = state(a, it); Dl.Rec r = Dl.byApp(it.slug, it.version);
-      if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } }
+      if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } Toast.makeText(a, "مثبت على جهازك، لكن لا يمكن فتحه من هنا", Toast.LENGTH_SHORT).show(); return; }
       if (s == INSTALL && r != null) { Installer.install(a, r); return; }
       if (s == RUNNING) return;
       if (!direct(it)) { handoff(a, it); return; }

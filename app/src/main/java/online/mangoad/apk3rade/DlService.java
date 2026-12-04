@@ -94,7 +94,11 @@ public class DlService extends Service {
         if (!r.sha.isEmpty() && !r.sha.equalsIgnoreCase(sha256(part))) { part.delete(); throw new IOException("بصمة الملف غير مطابقة"); }
         if (f.exists()) f.delete();
         if (!part.renameTo(f)) throw new IOException("تعذر حفظ الملف");
-        r.total = f.length(); r.done = r.total; r.state = Dl.DONE; Dl.persist(this);
+        r.total = f.length(); r.done = r.total; r.state = Dl.DONE;
+        synchronized (Dl.class) { // drop superseded versions of the same app: their files are dead weight
+          for (int i = Dl.recs.size() - 1; i >= 0; i--) { Dl.Rec o = Dl.recs.get(i); if (o != r && o.slug.equals(r.slug) && o.state == Dl.DONE) { o.stop = true; File of = Dl.file(this, o); of.delete(); new File(of.getPath() + ".part").delete(); Dl.recs.remove(i); } }
+        }
+        Dl.persist(this);
         done(r); return;
       }
       throw new IOException("الموقع رفض الطلب");

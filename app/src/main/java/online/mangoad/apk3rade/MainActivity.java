@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
       FrameLayout pill = new FrameLayout(this); ImageView v = U.icon(this, ic[i], T.muted, 24); pill.addView(v, new FrameLayout.LayoutParams(T.dp(this, 24), T.dp(this, 24), Gravity.CENTER));
       it.addView(pill, new LinearLayout.LayoutParams(T.dp(this, 56), T.dp(this, 30)));
       TextView t = U.tvc(this, nm[i], 12, T.muted, 500); t.setGravity(Gravity.CENTER); t.setPadding(0, T.dp(this, 4), 0, 0); it.addView(t, new LinearLayout.LayoutParams(-2, -2));
-      it.setOnClickListener(x -> { stack.clear(); showStackTop(); tab(k); }); U.press(it);
+      it.setOnClickListener(x -> tab(k)); U.press(it);
       nav.addView(it, new LinearLayout.LayoutParams(0, -2, 1));
     }
     badge = U.tvc(this, "", 11, 0xFFFFFFFF, 700); badge.setGravity(Gravity.CENTER); badge.setBackground(U.bg(this, 0xFFE5484D, 999, 0)); badge.setVisibility(View.GONE);
@@ -90,7 +90,11 @@ public class MainActivity extends Activity {
   final Runnable badgeLis = () -> {
     try { int n = 0; synchronized (Dl.class) { for (Dl.Rec r : Dl.recs) if (r.state == Dl.RUNNING || r.state == Dl.QUEUED) n++; } if (badge != null) { badge.setText(String.valueOf(n)); badge.setVisibility(n > 0 ? View.VISIBLE : View.GONE); } } catch (Throwable t) { }
   };
-  @Override protected void onDestroy() { Dl.listeners.remove(badgeLis); super.onDestroy(); }
+  @Override protected void onDestroy() {
+    // hide the visible screen so its listeners (Dl.listeners) do not leak across recreate/destroy
+    try { Screen vis = stack.isEmpty() ? (cur >= 0 && cur < tabs.length ? tabs[cur] : null) : stack.get(stack.size() - 1); if (vis != null && vis.view != null) vis.onHide(); } catch (Throwable t) { }
+    Dl.listeners.remove(badgeLis); super.onDestroy();
+  }
   void bars(boolean darkTheme) {
     try { androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); c.setAppearanceLightStatusBars(!darkTheme); c.setAppearanceLightNavigationBars(!darkTheme); } catch (Throwable t) { }
   }
@@ -131,8 +135,13 @@ public class MainActivity extends Activity {
     return s.view;
   }
   void tab(int i) {
-    if (!stack.isEmpty()) { stack.clear(); }
-    Screen old = tabs[cur]; try { if (old != null && old.view != null) old.onHide(); } catch (Throwable t) { }
+    if (!stack.isEmpty()) {
+      // only the top of the stack is visible (push hides the previous one); hide it before dropping the stack
+      try { Screen top = stack.get(stack.size() - 1); if (top.view != null) top.onHide(); } catch (Throwable t) { }
+      stack.clear();
+    } else {
+      Screen old = tabs[cur]; try { if (old != null && old.view != null) old.onHide(); } catch (Throwable t) { }
+    }
     cur = i; savedTab = i; showStackTop();
     for (int k = 0; k < nav.getChildCount(); k++) {
       LinearLayout it = (LinearLayout) nav.getChildAt(k); boolean on = k == i;

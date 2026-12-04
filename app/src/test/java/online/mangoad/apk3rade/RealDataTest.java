@@ -29,6 +29,10 @@ public class RealDataTest {
     Map<String, String> u = Api.versions(res("updates")); assertEquals("1.0", u.get("com.mrtl.app"));
     assertTrue(Dl.newer("2.0", "1.9")); assertFalse(Dl.newer("1.0", "1.0")); assertTrue(Dl.newer("1.0.10", "1.0.9"));
     assertTrue(Dl.trusted("https://apk3rade.mangoad.online/x.apk")); assertTrue(Dl.trusted("https://abc.supabase.co/storage/x.apk"));
+    assertTrue("store release host must be trusted", Dl.trusted("https://github.com/apk3rade/apk3rade-releases/releases/download/mangoftp-v1.0.0/mangoftp_v1.0.0.apk"));
+    assertTrue("own app update host must be trusted", Dl.trusted("https://github.com/apk3rade/apk3rade-app/releases/download/v3.1.0/ebek-arabi-3.1.0.apk"));
+    assertFalse("github at large must not be trusted", Dl.trusted("https://github.com/other/repo/releases/download/x/y.apk"));
+    assertFalse(Dl.trusted("https://github.com/apk3rade/apk3rade-releases/blob/main/x.apk"));
   }
   @Test public void screensBuildWithRealData() throws Exception {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();

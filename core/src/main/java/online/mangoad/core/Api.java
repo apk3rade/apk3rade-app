@@ -17,6 +17,8 @@ public final class Api {
   public static String uCats() { return BASE + "categories"; }
   public static String uUpdates(Collection<String> pk) { return BASE + "updates&packages=" + q(android.text.TextUtils.join(",", pk)); }
   public static String uFeed(String since) { return BASE + "feed&since=" + q(since); }
+  /** Counts one download on the store (keeps the app's download counter true for direct downloads). */
+  public static String uDownload(String slug) { return BASE + "download&slug=" + q(slug); }
 
   public static List<AppItem> apps(String json) throws JSONException { return AppItem.list(json); }
   public static AppItem app(String json) throws JSONException { JSONObject r = new JSONObject(json); JSONObject o = r.optJSONObject("app"); return AppItem.from(o != null ? o : r); }

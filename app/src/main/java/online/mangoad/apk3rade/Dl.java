@@ -48,9 +48,16 @@ final class Dl {
     Rec ex = byApp(a.slug, a.version);
     if (ex != null && ex.state == DONE && file(c, ex).exists()) return ex;
     if (ex != null && ex.state != DONE) { resume(c, ex); return ex; }
+    if (ex != null) recs.remove(ex); // DONE record whose file was deleted: drop it or it shadows the new download forever
     Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.url = Net.abs(a.apk); r.sha = a.sha;
-    try { r.total = 0; } catch (Exception e) { }
-    r.state = QUEUED; recs.add(r); persist(c); kick(c); changed(); return r;
+    r.state = QUEUED; recs.add(r); persist(c); kick(c); changed();
+    countDownload(a.slug); // tell the store so the app's download counter stays true without the countdown page
+    return r;
+  }
+  /** Fire-and-forget increment of the store's download counter for a direct download. */
+  static void countDownload(final String slug) {
+    if (Api.MOCK || slug.isEmpty()) return;
+    Net.pool.execute(() -> { try { Net.getString(Api.uDownload(slug)); } catch (Throwable t) { } });
   }
   static synchronized void resume(Context c, Rec r) { if (r.state == RUNNING || r.state == DONE) return; r.stop = false; r.err = ""; r.state = QUEUED; persist(c); kick(c); changed(); }
   static synchronized void pause(Context c, Rec r) { if (r.state == RUNNING || r.state == QUEUED) { r.stop = true; r.state = PAUSED; persist(c); changed(); } }
@@ -66,7 +73,12 @@ final class Dl {
   }
   static boolean active() { synchronized (Dl.class) { for (Rec r : recs) if (r.state == RUNNING || r.state == QUEUED) return true; } return false; }
   static boolean trusted(String url) {
-    try { String h = new java.net.URL(url).getHost(); return h.endsWith(".mangoad.online") || h.equals("mangoad.online") || h.endsWith(".supabase.co"); } catch (Exception e) { return false; }
+    try {
+      java.net.URL u = new java.net.URL(url); String h = u.getHost();
+      if (h.endsWith(".mangoad.online") || h.equals("mangoad.online") || h.endsWith(".supabase.co")) return true;
+      // the store's own release hosts: release assets of repos under the apk3rade account only, never github.com at large
+      return h.equals("github.com") && u.getPath() != null && u.getPath().startsWith("/apk3rade/") && u.getPath().contains("/releases/download/");
+    } catch (Exception e) { return false; }
   }
   static String mb(long b) { return b <= 0 ? "" : Fmt.mega(b / 1048576.0); }
   static String latest(Context c, String pkg) { return T.p(c).getString("latest_" + pkg, ""); }

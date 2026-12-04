@@ -15,7 +15,8 @@ final class NotifScreen extends Screen {
     ScrollView sv = new ScrollView(a); body = U.col(a); sv.addView(body); page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     render();
     final Set<String> own = new LinkedHashSet<>(); final Map<String, String> have = new HashMap<>();
-    for (Dl.Rec r : Dl.recs) if (r.pkg != null && !r.pkg.isEmpty() && r.state == Dl.DONE) { own.add(r.pkg); have.put(r.pkg, r.ver); }
+    List<Dl.Rec> snapshot; synchronized (Dl.class) { snapshot = new ArrayList<>(Dl.recs); }
+    for (Dl.Rec r : snapshot) if (r.pkg != null && !r.pkg.isEmpty() && r.state == Dl.DONE) { own.add(r.pkg); have.put(r.pkg, r.ver); }
     if (own.isEmpty()) u1 = true; else
     Net.async(() -> { String u = Api.uUpdates(own); return Api.apps(Api.MOCK ? Api.mock(u) : Net.getString(u)); }, new Net.Cb<List<AppItem>>() {
       public void ok(List<AppItem> l) { for (AppItem it : l) if (have.containsKey(it.pkg) && Dl.newer(it.version, have.get(it.pkg))) updates.add(it); u1 = true; render(); }
