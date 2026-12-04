@@ -149,6 +149,16 @@ public class VisualTest {
     ActivityController<MainActivity> hc = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible();
     settle(500);
     shot(hc.get().getWindow().getDecorView(), "home-light");
+    if (BuildConfig.GOLD) {
+      if (Ads.preview(hc.get())) throw new AssertionError("Gold must never show an ad");
+      settle(300);
+      if (ShadowDialog.getLatestDialog() != null) throw new AssertionError("Gold opened an ad dialog");
+    } else {
+      if (!Ads.preview(hc.get())) throw new AssertionError("Lite must show an interstitial");
+      settle(300);
+      shot(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "interstitial");
+      ShadowDialog.getLatestDialog().dismiss();
+    }
     android.widget.ScrollView scv0 = scrollIn(hc.get().getWindow().getDecorView());
     if (scv0 != null) {
       scv0.scrollTo(0, 100000);

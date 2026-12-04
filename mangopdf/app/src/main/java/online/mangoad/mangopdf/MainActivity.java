@@ -369,6 +369,7 @@ public class MainActivity extends BaseActivity {
   @Override protected void onResume() {
     super.onResume();
     refreshRecents();
+    if (Ads.allowed()) content.postDelayed(() -> Ads.maybeShow(this), 900);
   }
 
   @Override protected void onActivityResult(int req, int res, Intent data) {
