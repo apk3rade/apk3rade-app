@@ -72,7 +72,7 @@ final class MoreScreen extends Screen {
     final Acct.User u = Acct.user;
     if (u == null) {
       LinearLayout r = settingRow(c, R.drawable.ic_person, "تسجيل الدخول أو إنشاء حساب", U.icon(c, R.drawable.ic_chev_left, T.muted, 16));
-      r.setOnClickListener(v -> a.push(new AuthScreen(false, () -> a.tabs[3] = new MoreScreen())));
+      r.setOnClickListener(v -> a.push(new AuthScreen(false, () -> a.tabs[3] = a.mk(new MoreScreen()))));
       return r;
     }
     LinearLayout box = U.col(c);
@@ -87,8 +87,11 @@ final class MoreScreen extends Screen {
     top.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
     box.addView(top);
     box.addView(U.divider(c, 16));
+    LinearLayout buys = settingRow(c, R.drawable.ic_cube, "مشترياتي", U.icon(c, R.drawable.ic_chev_left, T.muted, 16));
+    buys.setOnClickListener(v -> a.push(new PurchasesScreen()));
+    box.addView(buys); box.addView(U.divider(c, 16));
     LinearLayout out = settingRow(c, R.drawable.ic_close, "تسجيل الخروج", null);
-    out.setOnClickListener(v -> { Acct.logout(); a.tabs[3] = new MoreScreen(); a.tab(3); Toast.makeText(c, "تم تسجيل الخروج", Toast.LENGTH_SHORT).show(); });
+    out.setOnClickListener(v -> { Acct.logout(); a.tabs[3] = a.mk(new MoreScreen()); a.tab(3); Toast.makeText(c, "تم تسجيل الخروج", Toast.LENGTH_SHORT).show(); });
     box.addView(out);
     return box;
   }

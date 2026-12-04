@@ -4,6 +4,7 @@ import online.mangoad.core.*;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -188,6 +189,17 @@ public class MainActivity extends Activity {
   }
   @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putInt("tab", cur); }
   @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (T.p(this).getInt("theme", 0) == 0) recreate(); }
+  /** The system picker hands back one image the user chose: no storage permission is needed or asked. */
+  static final int PICK = 4711; java.util.function.Consumer<android.net.Uri> pickCb;
+  void pickImage(java.util.function.Consumer<android.net.Uri> cb) {
+    pickCb = cb;
+    try { Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(Intent.createChooser(i, "اختار صورة الإيصال"), PICK); }
+    catch (Throwable t) { pickCb = null; Toast.makeText(this, "لا يوجد تطبيق لاختيار الصور", Toast.LENGTH_SHORT).show(); }
+  }
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    super.onActivityResult(req, res, data);
+    if (req == PICK && res == RESULT_OK && data != null && data.getData() != null && pickCb != null) { java.util.function.Consumer<android.net.Uri> cb = pickCb; pickCb = null; cb.accept(data.getData()); }
+  }
   void askNotifPermission() {
     if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
     if (T.p(this).getBoolean("notif_asked", false)) return;

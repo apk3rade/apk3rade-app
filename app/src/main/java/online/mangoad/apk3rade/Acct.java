@@ -198,6 +198,160 @@ final class Acct {
     return d;
   }
 
+  // ---------- in-store purchase ----------
+  static final class Method { String id = "", label = "", account = "", holder = ""; }
+  static final class Req { String status = "", note = "", method = "", reference = "", slug = "", name = ""; }
+  static final class Purchase {
+    String slug = "", name = "", icon = "", version = "", reason = "", instructions = "", currency = "";
+    double amount; boolean available, loggedIn, owned;
+    Req request; List<Method> methods = new ArrayList<>();
+    /** The Buy button shows only when the store says so and the account does not own the app already. */
+    boolean canBuy() { return available && !owned && amount > 0; }
+    boolean pending() { return request != null && "pending".equals(request.status); }
+  }
+
+  static Req req(JSONObject o) {
+    if (o == null) return null;
+    Req r = new Req();
+    r.status = o.optString("status", "").trim().toLowerCase(Locale.US);
+    r.note = o.isNull("admin_note") ? "" : o.optString("admin_note", "").trim();
+    r.method = o.optString("method", "").trim();
+    r.reference = o.optString("reference", "").trim();
+    r.slug = o.optString("slug", o.optString("app_slug", "")).trim();
+    r.name = o.optString("name", "").trim();
+    return r.status.isEmpty() ? null : r;
+  }
+
+  static Purchase purchase(JSONObject r) {
+    Purchase p = new Purchase();
+    JSONObject app = r.optJSONObject("app");
+    if (app != null) { p.slug = app.optString("slug", ""); p.name = app.optString("name", ""); p.icon = Net.abs(app.optString("icon_url", "")); p.version = app.optString("version", ""); }
+    p.available = r.optBoolean("available", false);
+    p.reason = r.optString("reason", "");
+    JSONObject pr = r.optJSONObject("price");
+    if (pr != null) { p.amount = pr.optDouble("amount", 0); p.currency = pr.optString("currency", ""); }
+    p.loggedIn = r.optBoolean("logged_in", false);
+    p.owned = r.optBoolean("owned", false);
+    p.request = req(r.optJSONObject("request"));
+    p.instructions = r.isNull("instructions") ? "" : r.optString("instructions", "").trim();
+    JSONArray m = r.optJSONArray("methods");
+    if (m != null) for (int i = 0; i < m.length(); i++) {
+      JSONObject o = m.optJSONObject(i); if (o == null || o.optString("id", "").isEmpty()) continue;
+      Method d = new Method(); d.id = o.optString("id", ""); d.label = o.optString("label", d.id); d.account = o.optString("account", ""); d.holder = o.optString("holder", "");
+      p.methods.add(d);
+    }
+    return p;
+  }
+
+  static Purchase purchaseInfo(String slug) throws Err {
+    int[] code = {0};
+    String body = getStatus(api("purchase_info&slug=" + Api.q(slug)), code);
+    if (code[0] == 404) throw new Err("not_found");
+    if (code[0] >= 500) throw new Err("server");
+    JSONObject r = obj(body);
+    if (r.has("error")) throw new Err(r.optString("error", "server"));
+    return purchase(r);
+  }
+
+  static List<Req> purchaseStatus() throws Err {
+    int[] code = {0};
+    String body = getStatus(api("purchase_status"), code);
+    if (code[0] == 401) throw new Err("login_required");
+    if (code[0] >= 400) throw new Err("server");
+    JSONObject r = obj(body);
+    List<Req> out = new ArrayList<>();
+    JSONArray a = r.optJSONArray("requests");
+    if (a != null) for (int i = 0; i < a.length(); i++) { Req q = req(a.optJSONObject(i)); if (q != null) out.add(q); }
+    return out;
+  }
+
+  static List<String[]> entitlements() throws Err {
+    int[] code = {0};
+    String body = getStatus(api("entitlements"), code);
+    if (code[0] == 401) throw new Err("login_required");
+    if (code[0] >= 400) throw new Err("server");
+    JSONObject r = obj(body);
+    List<String[]> out = new ArrayList<>();
+    JSONArray a = r.optJSONArray("entitlements");
+    if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) out.add(new String[]{o.optString("slug", ""), o.optString("name", ""), Net.abs(o.optString("icon_url", "")), o.optString("granted_at", "")}); }
+    return out;
+  }
+
+  static final int PROOF_MAX = 3 * 1024 * 1024;
+
+  /** Reads the picked image and checks what the store checks, so the user hears it before the upload. */
+  static byte[] readProof(Context c, android.net.Uri u, String[] mimeOut) throws Err {
+    try {
+      String mime = c.getContentResolver().getType(u);
+      if (mime == null) mime = "";
+      mime = mime.toLowerCase(Locale.US);
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      try (InputStream in = c.getContentResolver().openInputStream(u)) {
+        if (in == null) throw new Err("proof_invalid");
+        byte[] buf = new byte[16384]; int n;
+        while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); if (o.size() > PROOF_MAX) throw new Err("proof_too_large"); }
+      }
+      byte[] b = o.toByteArray();
+      android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options(); op.inJustDecodeBounds = true;
+      android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, op);
+      if (op.outWidth <= 0 || op.outHeight <= 0) throw new Err("proof_invalid");
+      String real = op.outMimeType == null ? "" : op.outMimeType.toLowerCase(Locale.US);
+      if (!(real.equals("image/jpeg") || real.equals("image/png") || real.equals("image/webp"))) throw new Err("proof_invalid_type");
+      if (Math.min(op.outWidth, op.outHeight) < 200) throw new Err("proof_invalid");
+      mimeOut[0] = real;
+      return b;
+    } catch (Err e) { throw e; } catch (Exception e) { throw new Err("proof_invalid"); }
+  }
+
+  static String purchaseSubmit(String slug, String method, String reference, byte[] proof, String mime) throws Err {
+    return purchaseSubmitTo(api("purchase_submit"), slug, method, reference, proof, mime);
+  }
+
+  static String purchaseSubmitTo(String url, String slug, String method, String reference, byte[] proof, String mime) throws Err {
+    try {
+      Net.awaitReady();
+      String bd = "----apk3rade" + Long.toHexString(System.nanoTime());
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      String[][] f = {{"slug", slug}, {"method", method}, {"reference", reference}};
+      for (String[] kv : f) {
+        o.write(("--" + bd + "\r\nContent-Disposition: form-data; name=\"" + kv[0] + "\"\r\n\r\n").getBytes("UTF-8"));
+        o.write(kv[1].getBytes("UTF-8")); o.write("\r\n".getBytes("UTF-8"));
+      }
+      String ext = "image/png".equals(mime) ? "png" : "image/webp".equals(mime) ? "webp" : "jpg";
+      o.write(("--" + bd + "\r\nContent-Disposition: form-data; name=\"proof\"; filename=\"proof." + ext + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes("UTF-8"));
+      o.write(proof); o.write(("\r\n--" + bd + "--\r\n").getBytes("UTF-8"));
+      byte[] out = o.toByteArray();
+      HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+      c.setRequestMethod("POST"); c.setDoOutput(true);
+      c.setConnectTimeout(12000); c.setReadTimeout(40000);
+      c.setRequestProperty("User-Agent", Net.ua());
+      c.setRequestProperty("Cookie", Net.cookie());
+      c.setRequestProperty("Accept-Language", "ar");
+      c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + bd);
+      c.setRequestProperty("X-Requested-With", "apk3rade-app");
+      c.setFixedLengthStreamingMode(out.length);
+      try (OutputStream os = c.getOutputStream()) { os.write(out); }
+      int code = c.getResponseCode();
+      InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+      ByteArrayOutputStream ro = new ByteArrayOutputStream();
+      if (in != null) try (InputStream i = in) { byte[] buf = new byte[8192]; int n; while ((n = i.read(buf)) > 0) ro.write(buf, 0, n); }
+      String s = new String(ro.toByteArray(), "UTF-8");
+      if (code >= 500) throw new Err("server");
+      if (code >= 400) {
+        String e = ""; try { e = new JSONObject(s.trim()).optString("error", ""); } catch (Exception x) { }
+        throw new Err(e.isEmpty() ? (code == 401 ? "login_required" : "server") : e);
+      }
+      JSONObject r = obj(s);
+      if (r.has("error")) throw new Err(r.optString("error", "server"));
+      return s;
+    } catch (Err e) { throw e; } catch (Exception e) { throw new Err("network"); }
+  }
+
+  static String price(double amount, String currency) {
+    String n = amount == Math.rint(amount) ? String.valueOf((long) amount) : String.format(Locale.US, "%.2f", amount);
+    return n + (currency == null || currency.isEmpty() || "EGP".equalsIgnoreCase(currency) ? " جنيه" : " " + currency);
+  }
+
   // ---------- storage ----------
   static void load(Context c) {
     String s = T.p(c).getString("acct", "");
@@ -229,6 +383,18 @@ final class Acct {
       case "login_required": return "النسخة دي تحتاج تسجيل الدخول الأول";
       case "membership_required": return "النسخة دي لأعضاء العضوية";
       case "not_found": return "التطبيق غير متاح حالياً على المتجر";
+      case "not_available": return "الشراء مش متاح للنسخة دي دلوقتي";
+      case "already_owned": return "انت مشتري النسخة دي بالفعل";
+      case "pending_exists": return "عندك طلب شراء قيد المراجعة للنسخة دي";
+      case "reference_used": return "رقم العملية ده مستخدم قبل كده، راجع الرقم";
+      case "rate_limited": return "محاولات كتير، جرّب بعد شوية";
+      case "invalid_method": return "اختار طريقة الدفع";
+      case "invalid_reference": return "رقم العملية لازم يكون من 4 إلى 60 حرف";
+      case "proof_required": return "ارفع صورة إيصال التحويل";
+      case "proof_too_large": return "الصورة أكبر من 3 ميجا، اختار صورة أصغر";
+      case "proof_invalid_type": return "الصورة لازم تكون JPG أو PNG أو WebP";
+      case "proof_invalid": return "الصورة غير صالحة، لازم تكون 200 بكسل على الأقل";
+      case "forbidden": return "مش مسموح بالعملية دي";
       case "unavailable": return "الخدمة دي لسه متفعلتش على المتجر";
       default: return "حصل خطأ غير متوقع، جرّب تاني";
     }

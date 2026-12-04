@@ -10,7 +10,7 @@ import android.view.View;
 import android.widget.*;
 
 final class DetailScreen extends Screen {
-  String slug; AppItem item; FrameLayout root; ProgBtn btn;
+  String slug; AppItem item; FrameLayout root; ProgBtn btn; Acct.Purchase pi; boolean pAsked;
   final Runnable lis = () -> { if (btn != null && item != null) updateButton(); };
   DetailScreen(String slug, AppItem preload) { this.slug = slug; this.item = preload; }
   @Override View create() {
@@ -26,7 +26,7 @@ final class DetailScreen extends Screen {
     });
   }
   void showErr() { root.removeAllViews(); LinearLayout l = U.col(a); l.addView(U.appBar(a, "", () -> a.pop(), 0, null)); l.addView(U.errorView(a, "لا يوجد اتصال بالإنترنت", () -> { loading(); fetch(); }), new LinearLayout.LayoutParams(-1, 0, 1)); root.addView(l); }
-  @Override void onShow() { Dl.listeners.add(lis); if (item != null && btn != null) updateButton(); }
+  @Override void onShow() { Dl.listeners.add(lis); if (item != null && btn != null) updateButton(); if (pAsked) loadPurchase(); }
   @Override void onHide() { Dl.listeners.remove(lis); }
   LinearLayout.LayoutParams side(int top) { LinearLayout.LayoutParams p = U.lp(-1, -2); p.setMargins(T.dp(a, 16), T.dp(a, top), T.dp(a, 16), 0); return p; }
   void render() {
@@ -42,7 +42,7 @@ final class DetailScreen extends Screen {
     m.addView(U.tv(c, it.name, 22, T.text, 700, 29));
     if (!it.dev.isEmpty()) m.addView(U.tv(c, it.dev, 15, T.link, 600, 22), U.lpm(-2, -2, 2));
     LinearLayout bd = U.row(c);
-    boolean mem = it.premium || Store.premiumOnly(it.slug);
+    boolean mem = isMem();
     if (!it.cat.isEmpty()) bd.addView(U.badge(c, it.cat, 0));
     LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, mem ? "أعضاء" : "مجاني", 1), gp);
     m.addView(bd, U.lpm(-2, -2, 8));
@@ -54,7 +54,10 @@ final class DetailScreen extends Screen {
     fact(facts, "الحجم", Fmt.size(it)); fact(facts, "الإصدار", it.version); fact(facts, "يعمل على", Fmt.minAndroid(it.minAndroid)); fact(facts, "آخر تحديث", Fmt.date(it.updated));
     LinearLayout fw = U.col(c); View t1 = new View(c); t1.setBackgroundColor(T.line); fw.addView(t1, U.lp(-1, 1)); facts.setPadding(0, T.dp(c, 12), 0, T.dp(c, 12)); fw.addView(facts); View b1 = new View(c); b1.setBackgroundColor(T.line); fw.addView(b1, U.lp(-1, 1));
     LinearLayout.LayoutParams fp = side(20); col.addView(fw, fp);
-    if (mem) col.addView(premiumCard(c), side(16));
+    if (item.premium || Store.premiumOnly(item.slug)) { if (!pAsked) { pAsked = true; loadPurchase(); } }
+    if (pi != null && pi.owned) col.addView(ownedCard(c), side(16));
+    else if (mem) col.addView(premiumCard(c), side(16));
+    if (pi != null && !pi.owned) { View pc = purchaseCard(c); if (pc != null) col.addView(pc, side(12)); }
     // screenshots
     if (!it.shots.isEmpty()) {
       col.addView(U.section(c, "لقطات الشاشة", null, 0, null), side(16));
@@ -135,7 +138,7 @@ final class DetailScreen extends Screen {
     if (item == null || btn == null) return;
     if (Act.preparing.contains(item.slug)) { btn.set("بنجهّز رابط التحميل…", 0, true, 0.35f); return; }
     int s = Act.state(a, item); String sz = Fmt.size(item);
-    boolean mem = item.premium || Store.premiumOnly(item.slug);
+    boolean mem = isMem();
     switch (s) {
       case Act.RUNNING: { Dl.Rec r = Dl.byApp(item.slug, item.version); int p = Act.pct(a, item); btn.set(Act.label(s, p), 0, true, p / 100f); break; }
       case Act.INSTALL: btn.set("تثبيت", 0, false, 1); break;
@@ -144,6 +147,67 @@ final class DetailScreen extends Screen {
       case Act.UPDATE: btn.set("تحديث" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1); break;
       default: btn.set(mem ? "تحميل للأعضاء" : "تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
     }
+  }
+  /** Member-only edition that this account has not bought: the button says so. An owned edition downloads like any app. */
+  boolean isMem() { return item != null && (item.premium || Store.premiumOnly(item.slug)) && !(pi != null && pi.owned); }
+  void loadPurchase() {
+    Net.async(() -> { try { return Acct.purchaseInfo(slug); } catch (Acct.Err e) { throw new RuntimeException(e.code); } }, new Net.Cb<Acct.Purchase>() {
+      public void ok(Acct.Purchase p) { pi = p; if (item != null) { render(); } }
+      public void fail(String e) { }
+    });
+  }
+  View ownedCard(Context c) {
+    LinearLayout b = U.col(c);
+    b.setPadding(T.dp(c, 16), T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
+    b.setBackground(U.bg(c, T.surface, 16, T.success));
+    b.addView(U.tv(c, "النسخة دي مفعّلة على حسابك", 15, T.text, 700, 22));
+    b.addView(U.caption(c, "اشتريتها من المتجر، فالتحميل مفتوح لحسابك."), U.lpm(-1, -2, 4));
+    return b;
+  }
+  /** Buy only when the store says it is open for this app and the account does not own it. */
+  View purchaseCard(Context c) {
+    if (pi == null) return null;
+    boolean pend = pi.pending();
+    if (!pend && !pi.canBuy()) return null;
+    LinearLayout b = U.col(c);
+    b.setPadding(T.dp(c, 16), T.dp(c, 14), T.dp(c, 16), T.dp(c, 14));
+    b.setBackground(U.bg(c, T.surface, 16, pend ? T.warning : T.line));
+    if (pend) {
+      b.addView(U.tv(c, "طلب الشراء قيد المراجعة", 15, T.text, 700, 22));
+      b.addView(U.caption(c, "هنفعّل النسخة على حسابك أول ما نراجع التحويل."), U.lpm(-1, -2, 4));
+      b.addView(U.button(c, "متابعة الطلب", 1, true, v -> a.push(new PurchaseScreen(slug, item.name, pi, () -> loadPurchase()))), U.lpm(-2, -2, 12));
+      return b;
+    }
+    if (pi.request != null && "rejected".equals(pi.request.status)) {
+      b.addView(U.tv(c, "طلبك السابق اترفض", 14, T.danger, 700, 20));
+      if (!pi.request.note.isEmpty()) b.addView(U.caption(c, pi.request.note), U.lpm(-1, -2, 2));
+    }
+    LinearLayout r = U.row(c); r.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout m = U.col(c);
+    m.addView(U.tv(c, "اشتري النسخة دي", 15, T.text, 700, 22));
+    m.addView(U.tv(c, Acct.price(pi.amount, pi.currency), 19, T.primary, 700, 26), U.lpm(-2, -2, 2));
+    r.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+    r.addView(U.button(c, "شراء", 0, true, v -> buy()));
+    if (pi.request != null && "rejected".equals(pi.request.status)) b.addView(r, U.lpm(-1, -2, 10)); else b.addView(r);
+    return b;
+  }
+  void buy() {
+    if (Acct.user == null) {
+      a.push(new AuthScreen(false, () -> new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> openPurchase())));
+      return;
+    }
+    openPurchase();
+  }
+  void openPurchase() {
+    Net.async(() -> { try { return Acct.purchaseInfo(slug); } catch (Acct.Err e) { throw new RuntimeException(e.code); } }, new Net.Cb<Acct.Purchase>() {
+      public void ok(Acct.Purchase p) {
+        pi = p; render();
+        if (p.owned) { Toast.makeText(a, "النسخة دي مفعّلة على حسابك", Toast.LENGTH_SHORT).show(); return; }
+        if (p.canBuy() || p.pending()) a.push(new PurchaseScreen(slug, item == null ? p.name : item.name, p, () -> loadPurchase()));
+        else Toast.makeText(a, Acct.ar("not_available"), Toast.LENGTH_SHORT).show();
+      }
+      public void fail(String e) { Toast.makeText(a, Acct.ar(e), Toast.LENGTH_SHORT).show(); }
+    });
   }
   /** Member-only edition: say so, and give the two ways in (log in, or subscribe). */
   View premiumCard(Context c) {
@@ -156,8 +220,9 @@ final class DetailScreen extends Screen {
     LinearLayout r = U.row(c); r.setPadding(0, T.dp(c, 12), 0, 0);
     TextView login = U.button(c, "تسجيل الدخول", 1, true, v -> openStore("تسجيل الدخول", "auth.php"));
     TextView sub2 = U.button(c, "اشترك في العضوية", 0, true, v -> openStore("العضويات", "ads.php"));
-    r.addView(login, new LinearLayout.LayoutParams(0, -2, 1));
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1); sp.setMarginStart(T.dp(c, 8)); r.addView(sub2, sp);
+    boolean in = Acct.user != null;
+    if (!in) r.addView(login, new LinearLayout.LayoutParams(0, -2, 1));
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1); if (!in) sp.setMarginStart(T.dp(c, 8)); r.addView(sub2, sp);
     b.addView(r);
     return b;
   }
