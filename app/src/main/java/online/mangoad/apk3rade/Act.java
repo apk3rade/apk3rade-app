@@ -33,14 +33,15 @@ final class Act {
   }
   static int pct(MainActivity a, AppItem it) { Dl.Rec r = Dl.byApp(it.slug, it.version); return r != null && r.total > 0 ? (int) (r.done * 100 / r.total) : 0; }
   static final java.util.Set<String> preparing = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-  static void click(MainActivity a, AppItem it, Runnable refresh) {
+  static void click(MainActivity a, AppItem it, Runnable refresh) { click(a, it, refresh, null); }
+  static void click(MainActivity a, AppItem it, Runnable refresh, DetailScreen host) {
     try {
       int s = state(a, it); Dl.Rec r = Dl.byApp(it.slug, it.version);
       if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } Toast.makeText(a, "مثبت على جهازك، لكن لا يمكن فتحه من هنا", Toast.LENGTH_SHORT).show(); return; }
       if (s == INSTALL && r != null) { Installer.install(a, r); return; }
       if (s == RUNNING || preparing.contains(it.slug)) return;
       if (direct(it)) { start(a, it, refresh); return; }
-      prepare(a, it, refresh);
+      prepare(a, it, refresh, host);
     } catch (Throwable t) { android.util.Log.w("EBEK", "act", t); Toast.makeText(a, "تعذر بدء التنزيل", Toast.LENGTH_SHORT).show(); }
   }
   static void start(MainActivity a, AppItem it, Runnable refresh) {
@@ -51,7 +52,39 @@ final class Act {
    * The listing carries no file URL of its own: ask the store's download route for one (that is the route
    * the site counts), then download the file it hands back. Member-only editions stop here with a clear message.
    */
-  static void prepare(final MainActivity a, final AppItem it, final Runnable refresh) {
+  static void prepare(final MainActivity a, final AppItem it, final Runnable refresh) { prepare(a, it, refresh, null); }
+  /**
+   * Ask the store's own app endpoint for the download: it answers with the file URL and the wait the site
+   * wants before the link is used, so the countdown the user sees is the store's, not one the app invented.
+   */
+  static void prepare(final MainActivity a, final AppItem it, final Runnable refresh, final DetailScreen host) {
+    preparing.add(it.slug);
+    if (refresh != null) refresh.run();
+    Net.async(() -> { try { return Acct.dl(it.slug); } catch (Acct.Err e) { return null; } }, new Net.Cb<Acct.Dl>() {
+      public void ok(Acct.Dl d) {
+        if (d != null && d.member) {
+          preparing.remove(it.slug); it.premium = true; Store.markPremiumOnly(it.slug);
+          Toast.makeText(a, "النسخة دي لأعضاء العضوية. سجّل الدخول بحساب عضو أو اشترك الأول", Toast.LENGTH_LONG).show();
+          if (!onDetail(a, it.slug)) { try { a.push(new DetailScreen(it.slug, it)); } catch (Throwable t) { } }
+          if (refresh != null) refresh.run();
+          return;
+        }
+        if (d == null) { legacy(a, it, refresh); return; } // the store has not answered a=dl yet: walk the download page instead
+        final String url = d.url;
+        if (d.wait > 0 && host != null) {
+          host.countdown(d.wait, () -> { preparing.remove(it.slug); Dl.enqueueAt(a, it, url); a.askNotifPermission(); Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show(); if (refresh != null) refresh.run(); });
+          return;
+        }
+        preparing.remove(it.slug);
+        Dl.enqueueAt(a, it, url); a.askNotifPermission();
+        Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show();
+        if (refresh != null) refresh.run();
+      }
+      public void fail(String e) { preparing.remove(it.slug); legacy(a, it, refresh); }
+    });
+  }
+  /** The page walk that shipped in 3.2.0, kept as the fallback while the store endpoint is being added. */
+  static void legacy(final MainActivity a, final AppItem it, final Runnable refresh) {
     preparing.add(it.slug);
     if (refresh != null) refresh.run();
     Toast.makeText(a, "بنجهّز رابط التحميل…", Toast.LENGTH_SHORT).show();

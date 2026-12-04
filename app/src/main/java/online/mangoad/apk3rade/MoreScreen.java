@@ -29,6 +29,9 @@ final class MoreScreen extends Screen {
     LinearLayout page = U.col(c); page.addView(U.appBar(c, "المزيد", null, 0, null));
     ScrollView sv = new ScrollView(c); sv.setClipToPadding(false);
     LinearLayout col = U.col(c); col.setPadding(T.dp(c, 16), 0, T.dp(c, 16), T.dp(c, 24));
+    label(col, "الحساب");
+    LinearLayout g0 = group(c);
+    g0.addView(accountRow(c)); col.addView(g0, U.lp(-1, -2));
     label(col, "المظهر");
     LinearLayout seg = U.row(c); seg.setBackground(U.bg(c, T.elevated, 12, 0)); seg.setPadding(T.dp(c, 3), T.dp(c, 3), T.dp(c, 3), T.dp(c, 3));
     String[] names = {"تلقائي", "فاتح", "داكن"}; int cur = T.p(c).getInt("theme", 0);
@@ -64,6 +67,44 @@ final class MoreScreen extends Screen {
     col.addView(g3, U.lp(-1, -2));
     sv.addView(col); page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1)); return page;
   }
+  /** Signed out: one way in. Signed in: who you are, and one way out. */
+  View accountRow(Context c) {
+    final Acct.User u = Acct.user;
+    if (u == null) {
+      LinearLayout r = settingRow(c, R.drawable.ic_person, "تسجيل الدخول أو إنشاء حساب", U.icon(c, R.drawable.ic_chev_left, T.muted, 16));
+      r.setOnClickListener(v -> a.push(new AuthScreen(false, () -> a.tabs[3] = new MoreScreen())));
+      return r;
+    }
+    LinearLayout box = U.col(c);
+    LinearLayout top = U.row(c); top.setPadding(T.dp(c, 12), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12));
+    FrameLayout av = new FrameLayout(c); av.setBackground(U.bg(c, T.tint, 999, 0));
+    av.addView(U.icon(c, R.drawable.ic_person, T.link, 22), new FrameLayout.LayoutParams(T.dp(c, 22), T.dp(c, 22), Gravity.CENTER));
+    top.addView(av, new LinearLayout.LayoutParams(T.dp(c, 44), T.dp(c, 44)));
+    LinearLayout m = U.col(c); m.setPadding(T.dp(c, 12), 0, T.dp(c, 12), 0);
+    m.addView(U.tv(c, u.name.isEmpty() ? "حسابي" : u.name, 16, T.text, 600, 22));
+    String line = u.member ? ("عضوية " + planName(u.plan)) : (u.email.isEmpty() ? "حساب مجاني" : u.email);
+    m.addView(U.tv(c, line, 12.5f, u.member ? T.gold : T.muted, 500, 18));
+    top.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+    box.addView(top);
+    box.addView(U.divider(c, 16));
+    LinearLayout out = settingRow(c, R.drawable.ic_close, "تسجيل الخروج", null);
+    out.setOnClickListener(v -> { Acct.logout(); a.tabs[3] = new MoreScreen(); a.tab(3); Toast.makeText(c, "تم تسجيل الخروج", Toast.LENGTH_SHORT).show(); });
+    box.addView(out);
+    return box;
+  }
+
+  static String planName(String plan) {
+    if (plan == null) return "";
+    switch (plan.toLowerCase(java.util.Locale.US)) {
+      case "gold": return "ذهبية";
+      case "lite": return "لايت";
+      case "silver": return "فضية";
+      case "bronze": return "برونزية";
+      case "premium": return "مدفوعة";
+      default: return plan;
+    }
+  }
+
   String cacheSize() {
     long n = 0; for (File d : new File[]{Net.apiDir, Net.imgDir}) { File[] l = d == null ? null : d.listFiles(); if (l != null) for (File x : l) n += x.length(); }
     return n < 100 * 1024 ? "0 ميجا" : Fmt.mega(n / 1048576.0);

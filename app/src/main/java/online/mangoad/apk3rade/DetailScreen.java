@@ -90,11 +90,47 @@ final class DetailScreen extends Screen {
     sv.addView(col); page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     // sticky action bar
     LinearLayout bar = U.col(c); bar.setBackgroundColor(T.surface); View ln = new View(c); ln.setBackgroundColor(T.line); bar.addView(ln, U.lp(-1, 1));
-    btn = new ProgBtn(c); btn.setOnClickListener(v -> Act.click(a, item, () -> updateButton()));
+    btn = new ProgBtn(c); btn.setOnClickListener(v -> Act.click(a, item, () -> updateButton(), this));
     LinearLayout.LayoutParams bp = U.lp(-1, T.dp(c, 52)); bp.setMargins(T.dp(c, 16), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12)); bar.addView(btn, bp);
     page.addView(bar, U.lp(-1, -2));
     root.addView(page); updateButton();
   }
+  /** The store's own wait, shown where the button is: a big countdown, then the download starts by itself. */
+  void countdown(final int secs, final Runnable done) {
+    final Context c = a;
+    final FrameLayout ov = new FrameLayout(c);
+    ov.setBackgroundColor(0xB3000000);
+    ov.setOnClickListener(v -> { }); // swallow taps while waiting
+    LinearLayout card = U.col(c); card.setGravity(Gravity.CENTER_HORIZONTAL);
+    card.setPadding(T.dp(c, 24), T.dp(c, 24), T.dp(c, 24), T.dp(c, 22));
+    card.setBackground(U.bg(c, T.surface, 20, T.line));
+    final TextView num = U.tv(c, String.valueOf(secs), 44, T.primary, 700, 52); num.setGravity(Gravity.CENTER); num.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    card.addView(num);
+    TextView lbl = U.tv(c, "بنجهّز رابط التنزيل…", 15, T.text, 600, 22); lbl.setGravity(Gravity.CENTER); lbl.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    card.addView(lbl, U.lpm(-1, -2, 2));
+    TextView sub = U.tv(c, "سيبدأ التنزيل تلقائياً بعد انتهاء العداد", 12.5f, T.muted, 400, 20); sub.setGravity(Gravity.CENTER); sub.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    card.addView(sub, U.lpm(-1, -2, 6));
+    final ProgressBar pb = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
+    pb.setMax(secs); pb.setProgress(0); pb.setProgressTintList(android.content.res.ColorStateList.valueOf(T.primary));
+    card.addView(pb, U.lpm(-1, T.dp(c, 4), 16));
+    FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); cp.setMargins(T.dp(c, 32), 0, T.dp(c, 32), 0);
+    ov.addView(card, cp);
+    root.addView(ov, new FrameLayout.LayoutParams(-1, -1));
+    final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    final int[] left = {secs};
+    h.postDelayed(new Runnable() {
+      public void run() {
+        left[0]--;
+        if (left[0] > 0) {
+          num.setText(String.valueOf(left[0])); pb.setProgress(secs - left[0]); h.postDelayed(this, 1000);
+        } else {
+          root.removeView(ov);
+          if (done != null) done.run();
+        }
+      }
+    }, 1000);
+  }
+
   void updateButton() {
     if (item == null || btn == null) return;
     if (Act.preparing.contains(item.slug)) { btn.set("بنجهّز رابط التحميل…", 0, true, 0.35f); return; }

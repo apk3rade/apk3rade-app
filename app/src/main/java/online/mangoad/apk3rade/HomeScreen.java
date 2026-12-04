@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.*;
 import java.util.*;
 
 final class HomeScreen extends Screen {
-  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; HorizontalScrollView fs, chipScroll, memScroll; TextView sortLbl;
+  RecyclerView rv; Adp adp; LinearLayout header, chips, featured, updateBox; View banner; HorizontalScrollView fs, chipScroll, memScroll; TextView sortLbl;
   LinearLayout memRow;
   String cat = "", sort = "new"; int page = 1; boolean loading, done; int gen; int sortMode = 0;
   final List<AppItem> apps = new ArrayList<>(); final TreeMap<Integer, List<AppItem>> pages = new TreeMap<>(); Object state; // null | "loading" | "empty" | String[] error
@@ -40,6 +40,7 @@ final class HomeScreen extends Screen {
     chips = U.row(c); chips.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
     chipScroll = new HorizontalScrollView(c); chipScroll.setHorizontalScrollBarEnabled(false); chipScroll.setClipToPadding(false); chipScroll.addView(chips); header.addView(chipScroll, U.lp(-1, T.dp(c, 48)));
     // featured
+    banner = AdSlot.create(a); header.addView(banner, U.lpm(-1, -2, 12));
     LinearLayout fh = U.section(c, "مختارات لك", null, 0, null); fh.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0); fh.setTag("fh"); header.addView(fh, U.lpm(-1, -2, 8));
     featured = U.row(c); featured.setPadding(T.dp(c, 16), 0, T.dp(c, 16), 0);
     fs = new HorizontalScrollView(c); fs.setHorizontalScrollBarEnabled(false); fs.addView(featured); header.addView(fs, U.lpm(-1, -2, 4));

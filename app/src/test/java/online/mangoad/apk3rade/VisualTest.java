@@ -42,6 +42,20 @@ public class VisualTest {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
     a.insetTop = 56; a.insetBot = 56; a.applyInsets(); a.tab(tab); return a;
   }
+  @Test public void account() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      MainActivity a = open(th, 0); settle(900); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      a.push(new AuthScreen(false, null)); settle(400); shot(a, s + "-auth-signin");
+      AuthScreen au = (AuthScreen) a.stack.get(a.stack.size() - 1);
+      au.register = true; au.paint(); settle(200); shot(a, s + "-auth-register");
+      a.stack.clear(); a.tab(3); settle(300); shot(a, s + "-more-account");
+      a.tab(0); AppItem it = Api.app(res("app")); DetailScreen ds = new DetailScreen(it.slug, it); a.push(ds); settle(600);
+      ds.countdown(4, null); settle(1200); shot(a, s + "-countdown");
+      a.stack.clear();
+    }
+  }
   @Test public void screens() throws Exception {
     assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
     for (int th = 2; th >= 1; th--) {

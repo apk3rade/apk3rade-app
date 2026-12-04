@@ -47,6 +47,8 @@ public class MainActivity extends Activity {
     java.io.File cf = App.crashFile(this);
     if (cf.exists()) { String tr; try { tr = new String(java.nio.file.Files.readAllBytes(cf.toPath()), "UTF-8"); } catch (Exception e) { tr = "?"; } showTrace("التطبيق أغلق في المرة السابقة", tr); return; }
     T.apply(this); Net.init(this);
+    Acct.load(this);
+    Net.async(Acct::me, new Net.Cb<Acct.User>() { public void ok(Acct.User u) { } public void fail(String e) { } });
     getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     try { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false); } catch (Throwable t) { }
     getWindow().setStatusBarColor(0); getWindow().setNavigationBarColor(0);
