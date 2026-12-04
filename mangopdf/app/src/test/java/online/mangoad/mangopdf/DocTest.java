@@ -1,0 +1,142 @@
+package online.mangoad.mangopdf;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.graphics.Bitmap;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/** Exercises every document operation on a real PDF and checks the result with the same engine. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, application = App.class)
+public class DocTest {
+  File dir;
+  File sample, second;
+
+  @Before public void setup() throws Exception {
+    dir = new File("/tmp/doc-test-out");
+    dir.mkdirs();
+    sample = copy("sample.pdf");
+    second = copy("second.pdf");
+  }
+
+  File copy(String name) throws Exception {
+    File f = new File(dir, name);
+    try (InputStream in = DocTest.class.getResourceAsStream("/" + name); OutputStream out = new FileOutputStream(f)) {
+      byte[] b = new byte[8192];
+      int n;
+      while ((n = in.read(b)) > 0) out.write(b, 0, n);
+    }
+    return f;
+  }
+
+  File out(String name) { return new File(dir, name); }
+
+  /** Arabic PDFs often store text in visual order, so a hit may be either direction. */
+  static boolean has(String page, String word) {
+    String t = Arabic.norm(page), w = Arabic.norm(word);
+    return t.contains(w) || t.contains(new StringBuilder(w).reverse().toString());
+  }
+
+  @Test public void readsMetadata() throws Exception {
+    Doc.Meta m = Doc.meta(sample, null);
+    assertEquals(6, m.pages);
+    assertTrue(m.w[0] > 500 && m.h[0] > 800);
+    assertEquals(842, Math.round(m.w[4]), 1);
+    assertEquals(595, Math.round(m.h[4]), 1);
+    assertFalse(Doc.needsPassword(sample));
+  }
+
+  @Test public void findsTextOnPages() {
+    String[] t = Doc.texts(sample, null);
+    assertEquals(6, t.length);
+    assertTrue("page one text", has(t[0], "مانجو"));
+    assertTrue("page two text", has(t[1], "بطيخ"));
+  }
+
+  @Test public void deletesRotatesAndReorders() throws Exception {
+    File f = out("reordered.pdf");
+    Doc.keep(sample, f, new int[]{2, 0}, new int[]{90, 0}, null);
+    Doc.Meta m = Doc.meta(f, null);
+    assertEquals(2, m.pages);
+    assertTrue(f.length() > 0);
+    String[] t = Doc.texts(f, null);
+    assertTrue(has(t[1], "مانجو"));
+    // rotation is a page attribute: the crop box keeps its size, the viewer turns the page
+    assertEquals(595, Math.round(m.w[0]), 1);
+    try (com.tom_roush.pdfbox.pdmodel.PDDocument d = Doc.open(f, null)) {
+      assertEquals(90, d.getPage(0).getRotation());
+      assertEquals(0, d.getPage(1).getRotation());
+    }
+  }
+
+  @Test public void mergesTwoDocuments() throws Exception {
+    File f = out("merged.pdf");
+    java.util.List<File> in = new java.util.ArrayList<>();
+    in.add(sample);
+    in.add(second);
+    Doc.merge(in, f);
+    assertEquals(7, Doc.meta(f, null).pages);
+  }
+
+  @Test public void protectsWithPassword() throws Exception {
+    File f = out("protected.pdf");
+    Doc.protect(sample, f, "1234", "1234", null);
+    assertTrue(Doc.needsPassword(f));
+    Doc.Meta m = Doc.meta(f, "1234");
+    assertEquals(6, m.pages);
+    File free = out("unlocked.pdf");
+    Doc.unprotect(f, free, "1234");
+    assertFalse(Doc.needsPassword(free));
+  }
+
+  @Test public void stampsWatermarkAndNumbers() throws Exception {
+    File f = out("marked.pdf");
+    Doc.watermark(RuntimeEnvironment.getApplication(), sample, f, "نسخة تجريبية", 0.25f, 0.6f, false, 0, 9999, null);
+    assertEquals(6, Doc.meta(f, null).pages);
+    assertTrue(f.length() > sample.length());
+    File g = out("numbered.pdf");
+    Doc.numbers(RuntimeEnvironment.getApplication(), sample, g, "{n} / {t}", Doc.POS_BOTTOM_CENTER, 0, 9999, null);
+    assertEquals(6, Doc.meta(g, null).pages);
+  }
+
+  @Test public void stampsSignatureOnOnePage() throws Exception {
+    Bitmap ink = Doc.textImage(RuntimeEnvironment.getApplication(), "توقيع", 200, 0xFF111111, 600);
+    assertNotNull(ink);
+    File f = out("signed.pdf");
+    Doc.stamp(sample, f, ink, 0.3f, 0.78f, 0.06f, 0, 1f, 2, 2, null);
+    assertEquals(6, Doc.meta(f, null).pages);
+    assertTrue(f.length() > sample.length());
+  }
+
+  @Test public void compressesPhotoPage() throws Exception {
+    File f = out("compressed.pdf");
+    Doc.compress(sample, f, 900, 55, null);
+    assertEquals(6, Doc.meta(f, null).pages);
+    assertTrue("compressed should be smaller: " + sample.length() + " -> " + f.length(), f.length() < sample.length());
+  }
+
+  @Test public void reordersEveryPageBackwards() throws Exception {
+    File f = out("reversed.pdf");
+    int n = Doc.meta(sample, null).pages;
+    int[] order = new int[n];
+    for (int i = 0; i < n; i++) order[i] = n - 1 - i;
+    Doc.keep(sample, f, order, new int[n], null);
+    String[] t = Doc.texts(f, null);
+    assertEquals(n, t.length);
+    assertTrue("last output page is the original first page: " + t[n - 1], has(t[n - 1], "مانجو"));
+  }
+}
