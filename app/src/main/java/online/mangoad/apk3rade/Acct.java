@@ -158,8 +158,32 @@ final class Acct {
   }
 
   // ---------- download ----------
+  /** Raw GET that keeps the HTTP status, so a member-only app can say exactly what it needs. */
+  static String getStatus(String url, int[] codeOut) throws Err {
+    try {
+      Net.awaitReady();
+      HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+      c.setConnectTimeout(12000); c.setReadTimeout(20000);
+      c.setRequestProperty("User-Agent", Net.ua());
+      c.setRequestProperty("Cookie", Net.cookie());
+      c.setRequestProperty("Accept-Language", "ar");
+      c.setRequestProperty("X-Requested-With", "apk3rade-app");
+      int code = c.getResponseCode(); codeOut[0] = code;
+      InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      if (in != null) try (InputStream i = in) { byte[] buf = new byte[8192]; int n; while ((n = i.read(buf)) > 0) o.write(buf, 0, n); }
+      return new String(o.toByteArray(), "UTF-8");
+    } catch (Exception e) { throw new Err("network"); }
+  }
+
   static Dl dl(String slug) throws Err {
-    JSONObject r = obj(get(api("dl&slug=" + Api.q(slug))));
+    int[] code = {0};
+    String body = getStatus(api("dl&slug=" + Api.q(slug)), code);
+    if (code[0] == 401) throw new Err("login_required");
+    if (code[0] == 403) throw new Err("membership_required");
+    if (code[0] == 404) throw new Err("not_found");
+    if (code[0] >= 400) throw new Err("network");
+    JSONObject r = obj(body);
     Dl d = new Dl();
     d.wait = Math.max(0, r.optInt("wait", 0));
     d.member = r.optBoolean("member", false);
@@ -196,6 +220,9 @@ final class Acct {
       case "weak_password": return "كلمة المرور قصيرة، خليها 8 حروف على الأقل";
       case "network": return "لا يوجد اتصال بالإنترنت";
       case "server": return "حصل خطأ عند المتجر، جرّب تاني";
+      case "login_required": return "النسخة دي تحتاج تسجيل الدخول الأول";
+      case "membership_required": return "النسخة دي لأعضاء العضوية";
+      case "not_found": return "التطبيق غير متاح حالياً على المتجر";
       case "unavailable": return "الخدمة دي لسه متفعلتش على المتجر";
       default: return "حصل خطأ غير متوقع، جرّب تاني";
     }

@@ -60,7 +60,7 @@ final class Act {
   static void prepare(final MainActivity a, final AppItem it, final Runnable refresh, final DetailScreen host) {
     preparing.add(it.slug);
     if (refresh != null) refresh.run();
-    Net.async(() -> { try { return Acct.dl(it.slug); } catch (Acct.Err e) { return null; } }, new Net.Cb<Acct.Dl>() {
+    Net.async(() -> { try { return Acct.dl(it.slug); } catch (Acct.Err e) { throw new RuntimeException(e.code); } }, new Net.Cb<Acct.Dl>() {
       public void ok(Acct.Dl d) {
         if (d != null && d.member) {
           preparing.remove(it.slug); it.premium = true; Store.markPremiumOnly(it.slug);
@@ -80,7 +80,20 @@ final class Act {
         Toast.makeText(a, "بدأ التنزيل", Toast.LENGTH_SHORT).show();
         if (refresh != null) refresh.run();
       }
-      public void fail(String e) { preparing.remove(it.slug); legacy(a, it, refresh); }
+      public void fail(String e) {
+        preparing.remove(it.slug);
+        if (refresh != null) refresh.run();
+        if ("login_required".equals(e)) {
+          Toast.makeText(a, Acct.ar("login_required"), Toast.LENGTH_LONG).show();
+          a.push(new AuthScreen(false, () -> { if (refresh != null) refresh.run(); }));
+        } else if ("membership_required".equals(e)) {
+          Toast.makeText(a, Acct.ar("membership_required"), Toast.LENGTH_LONG).show();
+        } else if ("not_found".equals(e)) {
+          Toast.makeText(a, Acct.ar("not_found"), Toast.LENGTH_LONG).show();
+        } else {
+          legacy(a, it, refresh);
+        }
+      }
     });
   }
   /** The page walk that shipped in 3.2.0, kept as the fallback while the store endpoint is being added. */
