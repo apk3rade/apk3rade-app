@@ -42,6 +42,17 @@ public class VisualTest {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
     a.insetTop = 56; a.insetBot = 56; a.applyInsets(); a.tab(tab); return a;
   }
+  @Test public void interstitial() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    Acct.Ad ad = new Acct.Ad(); ad.id = 2; ad.title = "اختبار إعلان ملء الشاشة"; ad.image = "https://apk3rade.mangoad.online/assets/img/mangopdf-lite-6-store-banner.webp"; ad.url = "https://apk3rade.mangoad.online/"; ad.seconds = 5; ad.every = 10;
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      MainActivity a = open(th, 0); settle(900); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      Net.writeFile(new File(Net.imgDir, Net.hash(ad.image)), Net.readFile(new File("/tmp/adimg.webp")));
+      Interstitial.show(a, ad); settle(1300); shot(a, s + "-inter-locked");
+      ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, s + "-inter-open");
+    }
+  }
   @Test public void account() throws Exception {
     assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
     for (int th = 2; th >= 1; th--) {
