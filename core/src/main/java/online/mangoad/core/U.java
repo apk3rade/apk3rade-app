@@ -21,7 +21,7 @@ public final class U {
     t.setText(ld(s)); t.setTextSize(sp); t.setTextColor(color); t.setTypeface(T.face(weight));
     t.setTextDirection(View.TEXT_DIRECTION_ANY_RTL); t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
     t.setIncludeFontPadding(false);
-    if (lhDp > 0) t.setLineHeight(T.dp(c, lhDp));
+    if (lhDp > 0) t.setLineHeight(T.dp(c, lhDp * Math.max(1f, c.getResources().getConfiguration().fontScale))); // the line grows with the user's font size, so large text never overlaps
     return t;
   }
   public static TextView tv(Context c, String s, float sp, int color, int weight) { return tv(c, s, sp, color, weight, 0); }

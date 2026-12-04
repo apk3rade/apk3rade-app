@@ -59,7 +59,7 @@ final class ExtensionsScreen extends Screen {
     Context c = a; LinearLayout k = U.col(c); k.setPadding(T.dp(c, 14), T.dp(c, 14), T.dp(c, 14), T.dp(c, 14)); k.setBackground(U.bg(c, T.surface, 16, T.line));
     LinearLayout top = U.row(c);
     FrameLayout ic = new FrameLayout(c); ic.setBackground(U.bg(c, 0xFF233750, 12, 0));
-    if (!x.icon.isEmpty()) { ImageView im = new ImageView(c); im.setScaleType(ImageView.ScaleType.FIT_CENTER); Net.image(im, x.icon, 192); ic.addView(im, new FrameLayout.LayoutParams(-1, -1)); }
+    if (!x.icon.isEmpty() && !x.icon.toLowerCase().matches(".*\\.svg(\\?.*)?$")) { ImageView im = new ImageView(c); im.setScaleType(ImageView.ScaleType.FIT_CENTER); Net.image(im, x.icon, 192); ic.addView(im, new FrameLayout.LayoutParams(-1, -1)); }
     else ic.addView(U.icon(c, R.drawable.ic_wolf, 0xFFE6EDF6, 34), new FrameLayout.LayoutParams(T.dp(c, 34), T.dp(c, 34), Gravity.CENTER));
     top.addView(ic, new LinearLayout.LayoutParams(T.dp(c, 52), T.dp(c, 52)));
     LinearLayout m = U.col(c); m.setPaddingRelative(T.dp(c, 12), 0, 0, 0);
@@ -67,10 +67,11 @@ final class ExtensionsScreen extends Screen {
     String meta = (x.version.isEmpty() ? "" : "الإصدار " + x.version) + (Ext.size(x.size).isEmpty() ? "" : (x.version.isEmpty() ? "" : " · ") + Ext.size(x.size));
     if (!meta.isEmpty()) m.addView(Ext.t(c, meta, 13, T.muted, 500, 18));
     top.addView(m, new LinearLayout.LayoutParams(0, -2, 1)); k.addView(top);
+    if (!x.summary.isEmpty()) k.addView(Ext.t(c, x.summary, 13.5f, T.text, 400, 21), U.lpm(-2, -2, 10));
     if (!x.minBrowser.isEmpty()) k.addView(Ext.t(c, "يتطلب كومانجو " + x.minBrowser + " أو أحدث", 12.5f, T.muted, 500, 18), U.lpm(-2, -2, 10));
     if (!x.perms.isEmpty()) {
       k.addView(Ext.t(c, "الأذونات التي تطلبها", 12.5f, T.muted, 500, 18), U.lpm(-2, -2, 10));
-      for (String p : x.perms) { TextView t = Ext.t(c, p, 13.5f, T.text, 500, 20); t.setTextDirection(View.TEXT_DIRECTION_LTR); t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); k.addView(t, U.lpm(-2, -2, 3)); }
+      for (String p : x.perms) { TextView t = Ext.t(c, p, 13.5f, T.text, 500, 20); k.addView(t, U.lpm(-2, -2, 3)); }
     }
     LinearLayout acts = U.row(c);
     TextView go = pill(installed ? "تثبيت في كومانجو" : "يلزم تثبيت كومانجو", installed, v -> install(x));

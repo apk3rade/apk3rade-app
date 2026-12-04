@@ -50,7 +50,8 @@ final class DetailScreen extends Screen {
     if (!dlc.isEmpty()) m.addView(U.caption(c, dlc), U.lpm(-2, -2, 4));
     head.addView(m, new LinearLayout.LayoutParams(0, -2, 1)); col.addView(head);
     // facts strip
-    LinearLayout facts = U.row(c);
+    boolean bigF = c.getResources().getConfiguration().fontScale > 1.3f;
+    LinearLayout facts = bigF ? U.col(c) : U.row(c);
     fact(facts, "الحجم", Fmt.size(it)); fact(facts, "الإصدار", it.version); fact(facts, "يعمل على", Fmt.minAndroid(it.minAndroid)); fact(facts, "آخر تحديث", Fmt.date(it.updated));
     LinearLayout fw = U.col(c); View t1 = new View(c); t1.setBackgroundColor(T.line); fw.addView(t1, U.lp(-1, 1)); facts.setPadding(0, T.dp(c, 12), 0, T.dp(c, 12)); fw.addView(facts); View b1 = new View(c); b1.setBackgroundColor(T.line); fw.addView(b1, U.lp(-1, 1));
     LinearLayout.LayoutParams fp = side(20); col.addView(fw, fp);
@@ -248,6 +249,10 @@ final class DetailScreen extends Screen {
   }
   void fact(LinearLayout r, String k, String v) {
     if (v == null || v.isEmpty()) return;
+    if (r.getOrientation() == LinearLayout.VERTICAL) { // large text: one label/value line per fact, nothing truncated
+      LinearLayout kv = U.row(a); kv.setMinimumHeight(T.dp(a, 36)); kv.addView(U.tv(a, k, 14, T.muted, 400, 20), new LinearLayout.LayoutParams(0, -2, 1)); kv.addView(U.tv(a, v, 16, T.text, 700, 22));
+      if (r.getChildCount() > 0) r.addView(U.divider(a, 0)); r.addView(kv); return;
+    }
     if (r.getChildCount() > 0) { View d = new View(a); d.setBackgroundColor(T.line); r.addView(d, U.lp(1, T.dp(a, 40))); }
     LinearLayout b = U.col(a); b.setGravity(Gravity.CENTER_HORIZONTAL);
     TextView tv = U.tv(a, v, 16, T.text, 700, 22); tv.setSingleLine(true); tv.setEllipsize(TextUtils.TruncateAt.END); tv.setGravity(Gravity.CENTER); tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); b.addView(tv, new LinearLayout.LayoutParams(-1, -2));

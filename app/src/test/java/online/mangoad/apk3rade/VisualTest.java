@@ -54,31 +54,29 @@ public class VisualTest {
       ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, s + "-inter-open");
     }
   }
-  static Ext.Item ext(String id, String name, String ver, long size, String... perms) { Ext.Item x = new Ext.Item(); x.id = id; x.name = name; x.version = ver; x.size = size; x.cgx = "https://github.com/apk3rade/x/releases/download/comango-extensions-v1/" + id + ".cgx"; x.minBrowser = "1.0"; x.perms = new ArrayList<>(Arrays.asList(perms)); return x; }
   /** 3.5.0 pass. All data here is FIXTURE data (names from the brief; versions, sizes, permissions, posts and ads invented for layout only). */
   @Test public void v35() throws Exception {
     assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
     Acct.Ad ad = new Acct.Ad(); ad.id = 2; ad.title = "اختبار إعلان ملء الشاشة"; ad.image = "https://apk3rade.mangoad.online/assets/img/mangopdf-lite-6-store-banner.webp"; ad.url = "https://apk3rade.mangoad.online/"; ad.seconds = 5;
-    List<Ext.Item> exts = new ArrayList<>(Arrays.asList(ext("com.comango.reader", "Reader", "1.0.0", 48200, "activeTab", "storage"), ext("com.comango.ytplus", "YouTube Plus", "1.0.0", 91300, "activeTab")));
-    List<Blog.Post> posts = new ArrayList<>(); String[][] ps = {{"1", "كيف تختار تطبيقاً آمناً قبل التحميل", "خمس علامات بسيطة تفرّق بين التطبيق الموثوق وغيره، وما يجب فحصه قبل أن تضغط تثبيت.", "أمان", "2026-12-03", "4"}, {"2", "شرح تثبيت ملفات APK خطوة بخطوة", "من تفعيل التثبيت من مصادر خارجية إلى أول فتح للتطبيق.", "شروحات", "2026-11-28", "6"}, {"3", "أفضل أدوات الإنتاجية على أندرويد", "مجموعة تطبيقات خفيفة تجعل يومك أسهل.", "مراجعات", "2026-11-20", "3"}};
-    for (String[] q : ps) { Blog.Post p = new Blog.Post(); p.id = q[0]; p.title = q[1]; p.excerpt = q[2]; p.category = q[3]; p.publishedAt = q[4]; p.minutes = Integer.parseInt(q[5]); p.cover = q[0].equals("3") ? "" : "https://apk3rade.mangoad.online/blog-cover-" + q[0] + ".jpg"; posts.add(p); }
-    Blog.Post full = posts.get(0); String[][] bl = {{"p", "قبل أن تحمّل أي تطبيق من خارج المتجر الرسمي، اسأل نفسك أين تأتي الملفات، ومن يقف خلفها."}, {"h2", "ابدأ بالمصدر"}, {"p", "المصدر الذي يعرض اسم المطوّر وتاريخ التحديث وتقييمات حقيقية أفضل من صفحة بلا تفاصيل."}, {"ul", "راجع اسم الحزمة|اقرأ الأذونات المطلوبة|قارن حجم الملف بالمتوقع"}, {"quote", "الأذونات التي لا يحتاجها التطبيق علامة تستحق التوقف."}, {"h3", "بعد التحميل"}, {"p", "افتح الإعدادات وراجع الأذونات بعد أول تشغيل."}};
-    for (String[] q : bl) { Blog.Block b = new Blog.Block(); b.type = q[0]; if (q[0].equals("ul")) b.items = new ArrayList<>(Arrays.asList(q[1].split("\\|"))); else b.text = q[1]; full.body.add(b); }
+    String ei = new String(java.nio.file.Files.readAllBytes(new File("/downloads/4-ext-index-sample-d442e8bc.css").toPath()), "UTF-8");
+    List<Ext.Item> exts = Ext.parse(ei); exts.add(exts.get(0)); exts.set(1, Ext.parse(ei.replace("com.comango.reader", "com.comango.ytplus").replace("\"id\":\"reader\"", "\"id\":\"ytplus\"").replace("\"name\":\"Reader\"", "\"name\":\"YouTube Plus\"")).get(0)); // second row: same real sample with the other extension's name (the live index has no published row yet)
+    List<Blog.Post> posts = Blog.parseList(new String(java.nio.file.Files.readAllBytes(new File("/downloads/1-blog-index-sample-bef3f018.css").toPath()), "UTF-8"));
+    Blog.Post full = Blog.parsePost(new String(java.nio.file.Files.readAllBytes(new File("/downloads/2-blog-post-14-7df118eb.css").toPath()), "UTF-8"));
+    Blog.Post types = Blog.parsePost(new String(java.nio.file.Files.readAllBytes(new File("/downloads/3-block-types-sample-31e849b1.css").toPath()), "UTF-8"));
     for (int th = 2; th >= 1; th--) {
       String s = th == 2 ? "d" : "l";
       for (int big = 0; big < 2; big++) {
         org.robolectric.RuntimeEnvironment.setFontScale(big == 1 ? 2.0f : 1.0f); String z = big == 1 ? "200" : "100";
         MainActivity a = open(th, 0); settle(900); a.splash.setAlpha(0); a.shell.removeView(a.splash);
         Net.writeFile(new File(Net.imgDir, Net.hash(ad.image)), Net.readFile(new File("/tmp/adimg.webp")));
-        for (Blog.Post p : posts) if (!p.cover.isEmpty()) Net.writeFile(new File(Net.imgDir, Net.hash(p.cover)), Net.readFile(new File("/tmp/adimg.webp")));
-        Ext.cache = exts; exts.get(0).icon = "https://apk3rade.mangoad.online/ext/reader.png"; exts.get(1).icon = "https://apk3rade.mangoad.online/ext/ytplus.png";
+        Ext.cache = exts; exts.get(0).icon = "https://fixture.invalid/reader.png"; exts.get(1).icon = "https://fixture.invalid/ytplus.png"; // the real index icons are .svg, which Android cannot decode; the PNGs stand in here
         Net.writeFile(new File(Net.imgDir, Net.hash(exts.get(0).icon)), Net.readFile(new File("/downloads/reader-512-c88205ec.png"))); Net.writeFile(new File(Net.imgDir, Net.hash(exts.get(1).icon)), Net.readFile(new File("/downloads/ytplus-512-f4611093.png")));
         if (big == 0) { HomeScreen hs = (HomeScreen) a.tabs[0]; AdSlot.fill(a, (android.widget.FrameLayout) hs.banner, ad); settle(500); shot(a, "n-" + s + "-banner");
           Interstitial.show(a, ad); settle(1300); shot(a, "n-" + s + "-inter-locked"); ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, "n-" + s + "-inter-open"); a.shell.removeViewAt(a.shell.getChildCount() - 1); }
         a.push(new ExtensionsScreen(exts, false)); settle(700); shot(a, "n-" + s + z + "-ext-nocomango");
         if (big == 0) { a.pop(); a.push(new ExtensionsScreen(exts, true)); settle(700); shot(a, "n-" + s + z + "-ext-installed"); }
         a.push(new BlogScreen(posts)); settle(700); shot(a, "n-" + s + z + "-bloglist");
-        a.push(new BlogPostScreen(full)); settle(700); shot(a, "n-" + s + z + "-blogpost");
+        a.push(new BlogPostScreen(full)); settle(700); shot(a, "n-" + s + z + "-blogpost"); shot(a, "n-" + s + z + "-blogposttall", 780, 4200); if (big == 0) { a.pop(); a.push(new BlogPostScreen(types)); settle(700); shot(a, "n-" + s + z + "-blogtypes", 780, 2400); }
         if (big == 0) { a.pop(); a.pop(); a.pop(); a.tab(3); settle(700); shot(a, "n-" + s + "-more"); }
       }
     }
@@ -173,6 +171,28 @@ public class VisualTest {
       a.stack.clear();
     }
   }
+  @Test public void audit() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    org.robolectric.RuntimeEnvironment.setFontScale(2.0f);
+    for (int th = 2; th >= 1; th--) {
+      String s = "a2" + (th == 2 ? "d" : "l");
+      MainActivity a = open(th, 0); settle(1200); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      shot(a, s + "-home"); shot(a, s + "-hometall", 780, 3400);
+      AppItem it = Api.app(res("app")); a.push(new DetailScreen(it.slug, it)); shot(a, s + "-detail"); shot(a, s + "-detailtall", 780, 3400);
+      a.stack.clear(); a.tab(3); shot(a, s + "-more");
+      a.tab(2); shot(a, s + "-downloads-empty");
+      Dl.Rec r = new Dl.Rec(); r.id = 1; r.name = "شيش بيش أونلاين"; r.slug = "x1"; r.pkg = "x.one"; r.ver = "1"; r.state = Dl.RUNNING; r.total = 41 << 20; r.done = 23 << 20; r.speed = 2.1 * 1048576; r.icon = Api.apps(res("feed")).get(1).icon;
+      Dl.Rec q = new Dl.Rec(); q.id = 2; q.name = "محاكي مصلح السيارات"; q.slug = "x2"; q.pkg = "x.two"; q.ver = "1"; q.state = Dl.QUEUED; q.total = 88 << 20; q.icon = Api.apps(res("feed")).get(2).icon;
+      Dl.Rec d = new Dl.Rec(); d.id = 3; d.name = "اقرأ واستمع القرآن"; d.slug = "x3"; d.pkg = "x.three"; d.ver = "1"; d.state = Dl.DONE; d.total = 18 << 20; d.done = d.total; d.icon = Api.apps(res("feed")).get(3).icon;
+      synchronized (Dl.class) { Dl.loaded = true; Dl.recs.clear(); Dl.recs.add(d); Dl.recs.add(q); Dl.recs.add(r); }
+      a.tab(0); a.tab(2); ((DownloadsScreen) a.tabs[2]).refresh(); shot(a, s + "-downloads");
+      a.tab(1); shot(a, s + "-search-idle"); System.out.println("LATEST " + ((SearchScreen) a.tabs[1]).latest.size());
+      SearchScreen sc = (SearchScreen) a.tabs[1]; sc.et.setText("قرآن"); sc.run("قرآن"); settle(800); System.out.println("RES " + sc.results.size() + " q=" + sc.query); shot(a, s + "-search-results");
+      synchronized (Dl.class) { Dl.recs.clear(); }
+    }
+    org.robolectric.RuntimeEnvironment.setFontScale(1.0f);
+  }
+
   @Test public void screens() throws Exception {
     assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
     for (int th = 2; th >= 1; th--) {

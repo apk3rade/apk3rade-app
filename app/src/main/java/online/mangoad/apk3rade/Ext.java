@@ -8,20 +8,17 @@ import java.util.*;
 final class Ext {
   static final String COMANGO_PKG = "com.mangoad.comango";
   static final String INDEX = Net.HOME + "ext-index.css";
-  static final class Item { String id = "", name = "", version = "", cgx = "", sig = "", sha = "", minBrowser = "", icon = "", url = ""; long size; List<String> perms = new ArrayList<>(); }
+  static final class Item { String id = "", pkg = "", summary = "", author = "", name = "", version = "", cgx = "", sig = "", sha = "", minBrowser = "", icon = "", url = ""; long size; List<String> perms = new ArrayList<>(); }
 
-  /** Accepts a bare array or an object holding the array under extensions/items/list. Rows without id, name and an https cgx_url are dropped. */
+  /** ext-index.css: {generated_at, count, results[]}. Unpublished rows (empty cgx_url) and rows without an https cgx_url are dropped. */
   static List<Item> parse(String json) throws JSONException {
-    String s = json.trim(); JSONArray a;
-    if (s.startsWith("[")) a = new JSONArray(s);
-    else { JSONObject o = new JSONObject(s); a = o.optJSONArray("extensions"); if (a == null) a = o.optJSONArray("items"); if (a == null) a = o.optJSONArray("list"); if (a == null) a = new JSONArray(); }
-    List<Item> out = new ArrayList<>();
+    JSONArray a = new JSONObject(json.trim()).optJSONArray("results"); List<Item> out = new ArrayList<>(); if (a == null) return out;
     for (int i = 0; i < a.length(); i++) {
       JSONObject o = a.optJSONObject(i); if (o == null) continue;
-      Item x = new Item(); x.id = o.optString("id"); x.name = o.optString("name"); x.version = o.optString("version"); x.cgx = o.optString("cgx_url"); x.sig = o.optString("sig_url");
-      x.sha = o.optString("sha256"); x.size = o.optLong("size"); x.minBrowser = o.optString("min_browser"); x.icon = Net.abs(o.optString("icon")); x.url = o.optString("url");
-      JSONArray p = o.optJSONArray("permissions"); if (p != null) for (int k = 0; k < p.length(); k++) { Object v = p.opt(k); String t = v instanceof JSONObject ? ((JSONObject) v).optString("name") : String.valueOf(v); if (!t.isEmpty() && !t.equals("null")) x.perms.add(t); }
-      if (x.id.isEmpty() || x.name.isEmpty() || !x.cgx.startsWith("https://")) continue;
+      Item x = new Item(); x.id = o.optString("id"); x.pkg = o.optString("package_id"); x.name = o.optString("name"); x.summary = o.optString("summary"); x.author = o.optString("author"); x.version = o.optString("version"); x.cgx = o.optString("cgx_url"); x.sig = o.optString("sig_url");
+      x.sha = o.optString("sha256"); x.size = o.optLong("size_bytes"); x.minBrowser = o.optString("min_browser"); x.icon = o.optString("icon"); x.url = o.optString("url");
+      JSONArray p = o.optJSONArray("permissions"); if (p != null) for (int k = 0; k < p.length(); k++) { String t = p.optString(k); if (!t.isEmpty()) x.perms.add(t); }
+      if (x.id.isEmpty() || x.name.isEmpty() || !x.cgx.startsWith("https://") || !x.sig.startsWith("https://")) continue;
       out.add(x);
     }
     return out;
