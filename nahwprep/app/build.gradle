@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'online.mangoad.nahw'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'online.mangoad.nahw'
+    minSdk 29
+    targetSdk 35
+    versionCode 1
+    versionName '1.0.0'
+    resourceConfigurations += ['ar']
+  }
+  signingConfigs { release {
+    storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
+    storePassword System.getenv('KS_PASS')
+    keyAlias System.getenv('KS_ALIAS') ?: 'nahw'
+    keyPassword System.getenv('KS_PASS')
+  } }
+  buildTypes { release {
+    minifyEnabled false
+    shrinkResources false
+    signingConfig signingConfigs.release
+  } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
+  testOptions { unitTests { includeAndroidResources = true } }
+  lint { abortOnError false; checkReleaseBuilds false }
+}
+tasks.withType(Test).configureEach {
+  systemProperty 'vis', System.getProperty('vis', 'false')
+  maxHeapSize = '1200m'
+}
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.13'
+  testImplementation 'androidx.test:core:1.5.0'
+}
