@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     boolean calm = U.calm(this);
     android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0, 1); va.setDuration(calm ? 1 : 800); va.addUpdateListener(x -> bar.set((float) x.getAnimatedValue()));
     va.start();
-    s.postDelayed(() -> { try { bars(T.dark); s.animate().alpha(0).setDuration(calm ? 0 : 200).withEndAction(() -> shell.removeView(s)).start(); } catch (Throwable t) { shell.removeView(s); } }, calm ? 50 : 800);
+    s.postDelayed(() -> { try { bars(T.dark); s.animate().alpha(0).setDuration(calm ? 0 : 200).withEndAction(() -> { shell.removeView(s); Interstitial.maybeShow(this); }).start(); } catch (Throwable t) { shell.removeView(s); } }, calm ? 50 : 800);
   }
   /** Brand wordmark (vector, supplied by the designer). */
   static android.widget.ImageView wordmark(android.content.Context c, float heightDp, boolean onDark) {

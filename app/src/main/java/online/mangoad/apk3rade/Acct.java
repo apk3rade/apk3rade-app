@@ -19,7 +19,7 @@ final class Acct {
     int id; String name = "", email = "", plan = ""; boolean member;
     boolean signedIn() { return id > 0; }
   }
-  static final class Ad { int id; String title = "", image = "", url = ""; }
+  static final class Ad { int id; String title = "", image = "", url = ""; int seconds, every; }
   static final class Dl { int wait; String url = ""; boolean member; }
 
   static final class Err extends Exception {
@@ -124,10 +124,14 @@ final class Acct {
   }
 
   // ---------- ads ----------
-  static List<Ad> ads() throws Err {
+  static List<Ad> ads() throws Err { return ads("app_banner"); }
+
+  static List<Ad> interstitials() throws Err { return ads("interstitial"); }
+
+  static List<Ad> ads(String placement) throws Err {
     Context c = T.app;
     String pkg = c == null ? "" : c.getPackageName();
-    JSONObject r = obj(get(api("ads&placement=app_banner&app=" + Api.q(pkg))));
+    JSONObject r = obj(get(api("ads&placement=" + placement + "&app=" + Api.q(pkg))));
     JSONArray a = r.optJSONArray("ads");
     List<Ad> out = new ArrayList<>();
     if (a == null) return out;
@@ -140,6 +144,8 @@ final class Acct {
       if (d.title.isEmpty()) d.title = o.optString("text", "").trim();
       d.image = Net.abs(o.optString("image", "").trim());
       d.url = o.optString("url", "").trim();
+      d.seconds = Math.max(0, o.optInt("seconds", 5));
+      d.every = Math.max(0, o.optInt("frequency_minutes", 0));
       if (d.image.isEmpty() || d.url.isEmpty()) continue; // an ad without a picture or a target is not an ad
       out.add(d);
     }
