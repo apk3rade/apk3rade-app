@@ -1,0 +1,55 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'online.mangoad.mangopdf'
+  compileSdk 35
+  defaultConfig {
+    minSdk 29
+    targetSdk 35
+    versionCode 2
+    versionName '1.0.1'
+    resourceConfigurations += ['ar']
+  }
+  flavorDimensions 'tier'
+  productFlavors {
+    lite {
+      dimension 'tier'
+      applicationId 'online.mangoad.mangopdf'
+      buildConfigField 'boolean', 'GOLD', 'false'
+      resValue 'string', 'app_name', 'Mango PDF'
+    }
+    gold {
+      dimension 'tier'
+      applicationId 'online.mangoad.mangopdf.gold'
+      buildConfigField 'boolean', 'GOLD', 'true'
+      resValue 'string', 'app_name', 'Mango PDF Gold'
+    }
+  }
+  signingConfigs { release {
+    storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
+    storePassword System.getenv('KS_PASS')
+    keyAlias System.getenv('KS_ALIAS') ?: 'mangopdf'
+    keyPassword System.getenv('KS_PASS')
+  } }
+  buildTypes { release {
+    minifyEnabled false
+    shrinkResources false
+    signingConfig signingConfigs.release
+  } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
+  buildFeatures { buildConfig true }
+  testOptions { unitTests { includeAndroidResources = true } }
+  lint { abortOnError false; checkReleaseBuilds false }
+}
+tasks.withType(Test).configureEach {
+  systemProperty 'vis', System.getProperty('vis', 'false')
+  maxHeapSize = '1200m'
+}
+
+dependencies {
+  implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+  implementation 'androidx.core:core:1.13.1'
+  implementation 'androidx.recyclerview:recyclerview:1.3.2'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.13'
+  testImplementation 'androidx.test:core:1.5.0'
+}
