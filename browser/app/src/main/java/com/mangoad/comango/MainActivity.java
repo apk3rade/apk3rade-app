@@ -620,7 +620,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2); gl.setMargins(dp(16), dp(36), dp(16), 0);
             col.addView(altGrid(56, 28, Ds.surface(), Ds.primary(), mu2, Ds.divider()), gl);
             View line = new View(this); line.setBackgroundColor(Ds.pal > 0 ? Ds.primary() : MANGO); LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(dp(36), dp(2)); ll.setMargins(dp(24), dp(32), 0, 0); col.addView(line, ll);
-            TextView st = Ds.text(this, adblock ? "الدروع شغالة  •  " + blockedCount + " طلب محظور" : "الدروع متوقفة", 13, mu2, false); st.setPadding(dp(24), dp(12), dp(24), 0); col.addView(st);
+            TextView st = Ds.text(this, adblock ? "الدروع شغالة  •  " + String.format(java.util.Locale.US, "%,d", blockedCount) + " طلب محظور" : "الدروع متوقفة", 13, mu2, false); st.setPadding(dp(24), dp(12), dp(24), 0); col.addView(st);
             LinearLayout.LayoutParams ml1 = new LinearLayout.LayoutParams(-1, -2); ml1.setMargins(dp(16), dp(18), dp(16), 0);
             col.addView(monthlyPanel(fg, mu2, Ds.surface()), ml1);
             View sa = altStore(0, fg, mu2, 1);

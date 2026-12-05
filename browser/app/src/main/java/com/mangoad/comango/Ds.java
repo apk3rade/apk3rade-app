@@ -55,7 +55,8 @@ final class Ds {
     static int bg() { if (pal > 0) return dark ? P_BG_D[pal] : P_BG_L[pal]; return dark ? (variant == 2 ? 0xFF050507 : 0xFF150B16) : 0xFFFFF4E6; }
     static int surface() { if (pal > 0) return dark ? P_SF_D[pal] : 0xFFFFFFFF; return dark ? (variant == 2 ? 0xFF1B1623 : 0xFF2A1830) : 0xFFFFFFFF; }
     static int field() { if (pal > 0) return dark ? 0x14FFFFFF : 0xFFFFFFFF; return dark ? 0x30FFFFFF : 0xFFFFFFFF; }
-    static int text() { if (pal > 0) return dark ? P_TX_D[pal] : P_TX_L[pal]; return dark ? Ds.text() : Ds.text(); }
+    /** Palette slot 0 has no colours of its own; it used to call itself here and overflow the stack. */
+    static int text() { if (pal > 0) return dark ? P_TX_D[pal] : P_TX_L[pal]; return dark ? 0xFFE6ECF4 : 0xFF111A24; }
     static int muted() { if (pal > 0) return dark ? P_MU_D[pal] : P_MU_L[pal]; return dark ? 0xFFCDB5C2 : 0xFF6A4B3C; }
     static int primary() { if (pal > 0) return dark ? P_AC_D[pal] : P_AC_L[pal]; return dark ? ACC_DARK[accent] : ACC_LIGHT[accent]; }
     static final int PRESSED = 0xFF2A4A6B, GOLD = 0xFF8AA6C8, DANGER = 0xFFD64535;

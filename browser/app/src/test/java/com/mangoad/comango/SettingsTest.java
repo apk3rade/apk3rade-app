@@ -205,4 +205,16 @@ public class SettingsTest {
         assertTrue("the offer names its term: " + s, s.contains("٣ سنوات من تاريخ الإصدار"));
     }
 
+    @Test public void theBasePaletteSlotStillReturnsAColour() {
+        int was = Ds.pal;
+        try {
+            Ds.pal = 0;
+            Ds.dark = true;
+            assertNotEquals(0, Ds.text());
+            Ds.dark = false;
+            assertNotEquals(0, Ds.text());
+        } finally {
+            Ds.pal = was;
+        }
+    }
 }
