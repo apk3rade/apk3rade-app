@@ -106,6 +106,8 @@ public class MainActivity extends Activity {
     /** The strip on a video page: speed, background audio and download, one tap from the video. */
     LinearLayout ytBar;
     LinearLayout ytNav;
+    LinearLayout ytTop;
+    EditText ytSearchBox;
     final java.util.List<View> ytNavItems = new java.util.ArrayList<>();
     TextView ytSpeed;
     ImageView ytAudio;
@@ -363,6 +365,26 @@ public class MainActivity extends Activity {
         menuBtn = iconBtn(R.drawable.ic_more, Ds.barFg(), 44, 10, v -> showMenu());
         topBar.addView(menuBtn);
         root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+        // --- YouTube's own top bar: search and the account, in the app's proportions ---
+        ytTop = new LinearLayout(this);
+        ytTop.setGravity(Gravity.CENTER_VERTICAL);
+        ytTop.setBackgroundColor(Ds.surface());
+        ytTop.setPadding(dp(4), 0, dp(4), 0);
+        ytTop.setVisibility(View.GONE);
+        ytTop.addView(iconBtn(R.drawable.ic_search, Ds.text(), 44, 10, v -> toggleYtSearch()));
+        ytSearchBox = new EditText(this);
+        ytSearchBox.setSingleLine(true);
+        ytSearchBox.setHint("ابحث في يوتيوب");
+        ytSearchBox.setTextColor(Ds.text());
+        ytSearchBox.setHintTextColor(Ds.muted());
+        ytSearchBox.setBackground(null);
+        ytSearchBox.setVisibility(View.GONE);
+        ytSearchBox.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        ytSearchBox.setOnEditorActionListener((v, a, e) -> { ytSearchGo(); return true; });
+        ytTop.addView(ytSearchBox, new LinearLayout.LayoutParams(0, -2, 1));
+        ytTop.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        ytTop.addView(iconBtn(R.drawable.ic_person, Ds.text(), 44, 10, v -> { if (cur != null) cur.wv.loadUrl(YT_ACCOUNT); }));
+        root.addView(ytTop, new LinearLayout.LayoutParams(-1, -2));
         // --- progress ---
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100); progress.setVisibility(View.INVISIBLE);
@@ -626,9 +648,36 @@ public class MainActivity extends Activity {
         {"اشتراكات", "https://m.youtube.com/feed/subscriptions"},
         {"المكتبة", "https://m.youtube.com/feed/library"}
     };
+    /** Where our top bar's search and account buttons go. */
+    static final String YT_SEARCH = "https://m.youtube.com/results?search_query=";
+    static final String YT_ACCOUNT = "https://m.youtube.com/feed/you";
+
     static final int[] YT_NAV_ICONS = {
         R.drawable.ic_home, R.drawable.ic_movie, R.drawable.ic_add, R.drawable.ic_bookmark, R.drawable.ic_tab
     };
+
+    void toggleYtSearch() {
+        if (ytSearchBox == null) return;
+        boolean show = ytSearchBox.getVisibility() != View.VISIBLE;
+        ytSearchBox.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        ytSearchBox.requestFocus();
+        android.view.inputmethod.InputMethodManager imm =
+            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(ytSearchBox, 0);
+    }
+
+    void ytSearchGo() {
+        if (cur == null || ytSearchBox == null) return;
+        String q = ytSearchBox.getText().toString().trim();
+        if (q.isEmpty()) return;
+        cur.wv.loadUrl(YT_SEARCH + android.net.Uri.encode(q));
+        ytSearchBox.setText("");
+        ytSearchBox.setVisibility(View.GONE);
+        android.view.inputmethod.InputMethodManager imm =
+            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(ytSearchBox.getWindowToken(), 0);
+    }
 
     View navItem(int icon, String label, View.OnClickListener c) {
         LinearLayout it = new LinearLayout(this);
@@ -659,6 +708,8 @@ public class MainActivity extends Activity {
         String u = cur == null ? null : cur.url;
         boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
         ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on && ytSearchBox != null && ytSearchBox.getVisibility() == View.VISIBLE) { ytSearchBox.setText(""); ytSearchBox.setVisibility(View.GONE); }
         if (!on || ytNavItems.size() < YT_NAV.length) return;
         for (int i = 0; i < YT_NAV.length; i++) {
             boolean here = isYtNavHere(u, i);

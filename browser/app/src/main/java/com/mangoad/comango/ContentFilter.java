@@ -224,7 +224,7 @@ final class ContentFilter {
      * would take the search entry with it.
      */
     static String ytChromeJs() {
-        return "(function(){try{var yc='ytm-pivot-bar-renderer,ytm-mobile-topbar-renderer.ytm-pivot-bar{display:none!important}';"
+        return "(function(){try{var yc='ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}';"
             + "var add=function(){try{if(document.getElementById('cmg-ytchrome'))return;"
             + "var s=document.createElement('style');s.id='cmg-ytchrome';s.textContent=yc;"
             + "(document.head||document.documentElement).appendChild(s)}catch(x){}};"

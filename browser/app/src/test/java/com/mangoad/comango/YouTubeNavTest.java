@@ -41,6 +41,13 @@ public class YouTubeNavTest {
         assertFalse(MainActivity.isYtNavHere(null, 0));
     }
 
+    @Test public void ourTopBarSearchesYouTubeAndOpensTheAccount() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the page header is hidden in the same change that adds ours", js.contains("ytm-header"));
+        assertEquals("https://m.youtube.com/results?search_query=", MainActivity.YT_SEARCH);
+        assertEquals("https://m.youtube.com/feed/you", MainActivity.YT_ACCOUNT);
+    }
+
     @Test public void soundComesOnWithoutATap() {
         String js = ContentFilter.script(new HashSet<String>(), false);
         assertTrue("the mute is cleared on every video the page produces", js.contains("v.muted=false"));
@@ -54,6 +61,6 @@ public class YouTubeNavTest {
         String js = ContentFilter.script(new HashSet<String>(), false);
         assertTrue("the page's own bar is hidden so only ours is on screen", js.contains("ytm-pivot-bar-renderer"));
         assertTrue(js.contains("cmg-ytchrome"));
-        assertTrue("the header is left alone until the app has its own top bar", !js.contains("ytm-header"));
+        assertTrue("the page's header goes too, because the app now draws its own", js.contains("ytm-header"));
     }
 }
