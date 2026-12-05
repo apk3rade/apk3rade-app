@@ -1,0 +1,35 @@
+name: Mango Gallery test build
+on:
+  push:
+    branches: [mangog-test]
+    paths: ['mangog/unsigned.apk']
+permissions:
+  contents: write
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign with the Mango Gallery key and verify
+        env:
+          KS_B64: ${{ secrets.MANGOG_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.MANGOG_KEYSTORE_PASSWORD }}
+          EXPECTED: "BF:3C:A9:C5:B6:39:72:52:E2:5D:11:3E:B0:34:18:61:28:B6:41:6E:07:FF:C0:73:EA:8E:B9:5A:E7:6E:BC:33"
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/k.p12"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/k.p12" --ks-pass env:KS_PASS --ks-key-alias mangog --min-sdk-version 24 --out "$RUNNER_TEMP/signed.apk" mangog/unsigned.apk
+          rm -f "$RUNNER_TEMP/k.p12"
+          "$BT/apksigner" verify -v "$RUNNER_TEMP/signed.apk" | head -4
+          GOT=$("$BT/apksigner" verify --print-certs "$RUNNER_TEMP/signed.apk" | grep 'SHA-256' | head -1 | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "Signer SHA-256: $GOT"
+          [ "$GOT" = "$EXPECTED" ] || { echo "Fingerprint mismatch"; exit 1; }
+          sha256sum "$RUNNER_TEMP/signed.apk"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/out/mango_gallery_lite_1.1.0_test.apk"
+          cd "$RUNNER_TEMP/out"
+          git init -q -b mangog-signed
+          git config user.name "mango-build"; git config user.email "build@users.noreply.github.com"
+          git add . && git commit -q -m "Signed test build"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mangog-signed
