@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
     final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     final Set<String> shieldsOff = new HashSet<>();
     int blockedCount = 0, theme = 0, engine = 0;
+    /** Blocked requests this calendar month, counted on the device and never sent anywhere. */
+    int monthCount = 0;
     /** Blocked per site for this run of the app, so the panel can show a real number and not a guess. */
     final java.util.Map<String, Integer> siteBlocked = new java.util.concurrent.ConcurrentHashMap<>();
     /** Sites the user asked to always translate. */
@@ -125,6 +127,7 @@ public class MainActivity extends Activity {
         bgAudio = store.flag("bg_audio", false);
         speed = store.sp.getFloat("speed", 1f);
         noReels = store.flag("noreels", false);
+        loadMonth();
         if (store.flag("store_suggest", true)) StoreIndex.load(getApplicationContext());
         Rules.init(this);
         Lists.init(this);
@@ -181,6 +184,7 @@ public class MainActivity extends Activity {
         }
         ui.removeCallbacks(mediaPoll);
         saveSession();
+        flushMonth();
     }
     @Override protected void onResume() {
         super.onResume();
@@ -617,6 +621,8 @@ public class MainActivity extends Activity {
             col.addView(altGrid(56, 28, Ds.surface(), Ds.primary(), mu2, Ds.divider()), gl);
             View line = new View(this); line.setBackgroundColor(Ds.pal > 0 ? Ds.primary() : MANGO); LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(dp(36), dp(2)); ll.setMargins(dp(24), dp(32), 0, 0); col.addView(line, ll);
             TextView st = Ds.text(this, adblock ? "الدروع شغالة  •  " + blockedCount + " طلب محظور" : "الدروع متوقفة", 13, mu2, false); st.setPadding(dp(24), dp(12), dp(24), 0); col.addView(st);
+            LinearLayout.LayoutParams ml1 = new LinearLayout.LayoutParams(-1, -2); ml1.setMargins(dp(16), dp(18), dp(16), 0);
+            col.addView(monthlyPanel(fg, mu2, Ds.surface()), ml1);
             View sa = altStore(0, fg, mu2, 1);
             if (sa != null) { TextView h = Ds.text(this, "من المتجر", 15, fg, true); h.setPadding(dp(24), dp(32), dp(24), dp(10)); col.addView(h); LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2); al.setMargins(dp(16), 0, dp(16), 0); col.addView(sa, al); }
         } else if (style == 2) { // B: shield dashboard
@@ -634,6 +640,8 @@ public class MainActivity extends Activity {
             TextView big = Ds.text(this, String.valueOf(blockedCount), 40, MANGO, true); big.setPadding(0, dp(2), 0, dp(2)); dash.addView(big);
             dash.addView(Ds.text(this, "طلب إعلانات وتتبع منذ تشغيل التطبيق", 12, 0xFFB8ADA6, false));
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2); dl.setMargins(dp(16), dp(14), dp(16), 0); dash.setOnClickListener(v -> showSettings()); col.addView(dash, dl);
+            LinearLayout.LayoutParams ml2 = new LinearLayout.LayoutParams(-1, -2); ml2.setMargins(dp(16), dp(14), dp(16), 0);
+            col.addView(monthlyPanel(0xFFFFFFFF, 0xFFB8ADA6, 0xFF1B1B22), ml2);
             LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2); gl.setMargins(dp(12), dp(14), dp(12), 0);
             col.addView(altGrid(56, 16, 0xFF1B1B22, MANGO, 0xFFCFC9D6, 0), gl);
             View sa = altStore(0, 0xFFFFFFFF, 0xFF8E8A96, 2);
@@ -661,6 +669,8 @@ public class MainActivity extends Activity {
             if (sa != null) { TextView n2 = sectionTitle("من المتجر", 24, 0xFFFFFFFF); n2.setPadding(dp(24), dp(30), dp(24), dp(10)); col.addView(n2);
                 LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2); al.setMargins(dp(16), 0, dp(16), 0); col.addView(sa, al); }
             TextView st = Ds.text(this, adblock ? "الدروع شغالة. تم حظر " + blockedCount + " طلب." : "الدروع متوقفة", 14, Ds.primary(), true); st.setPadding(dp(24), dp(30), dp(24), 0); col.addView(st);
+            LinearLayout.LayoutParams ml3 = new LinearLayout.LayoutParams(-1, -2); ml3.setMargins(dp(16), dp(18), dp(16), 0);
+            col.addView(monthlyPanel(0xFFFFFFFF, 0xFFB8ADA6, 0xFF1A1A1A), ml3);
         }
         return sv;
     }
@@ -738,6 +748,8 @@ public class MainActivity extends Activity {
         sp.setOnClickListener(v -> { urlBox.requestFocus(); ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(urlBox, 0); });
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(-1, -2); spl.topMargin = dp(sun ? 22 : 20); spl.bottomMargin = dp(sun ? 0 : 20);
         if (sun || v2) hero.addView(sp, spl); else body.addView(sp, spl); if (sun) body.setPadding(dp(20), dp(20), dp(20), 0);
+        LinearLayout.LayoutParams mld = new LinearLayout.LayoutParams(-1, -2); mld.setMargins(dp(20), dp(16), dp(20), 0);
+        body.addView(monthlyPanel(incognito ? 0xFFE6ECF4 : Ds.text(), incognito ? 0xFF8A96A6 : Ds.muted(), incognito ? 0xFF1E2733 : Ds.surface()), mld);
         // shortcuts
         List<String[]> items = new ArrayList<>();
         for (String[] b : store.list("bookmarks")) { if (items.size() >= 8) break; items.add(new String[]{b[0].isEmpty() ? b[1] : b[0], b[1], b[0].isEmpty() ? "•" : b[0].substring(0, 1).toUpperCase()}); }
@@ -1155,11 +1167,83 @@ public class MainActivity extends Activity {
         if (t == null) return;
         t.blockedPage++;
         blockedCount++;
+        monthCount++;
         String h = hostOf(t.url);
         if (!h.isEmpty()) siteBlocked.merge(h, 1, Integer::sum);
     }
 
     void resetPageCount(Tab t) { if (t != null) t.blockedPage = 0; }
+
+    // ================= monthly tally =================
+    /** How long one blocked request is assumed to have cost, in milliseconds. The label says estimate. */
+    static final int MS_PER_BLOCKED = 50;
+
+    static String monthKey() { return new java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(new java.util.Date()); }
+
+    void loadMonth() {
+        monthCount = monthKey().equals(store.sp.getString("blk_m", "")) ? store.sp.getInt("blk_n", 0) : 0;
+    }
+
+    /** Writes the running tally down. Called when the app goes away, not on every request. */
+    void flushMonth() {
+        try { store.sp.edit().putString("blk_m", monthKey()).putInt("blk_n", monthCount).apply(); } catch (Throwable ignored) {}
+    }
+
+    String monthLabel() {
+        String[] names = {"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"};
+        try {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            return names[c.get(java.util.Calendar.MONTH)] + " " + c.get(java.util.Calendar.YEAR);
+        } catch (Throwable t) { return monthKey(); }
+    }
+
+    /** Arabic counts its nouns by number: one minute, two minutes, three to ten minutes, then minutes again. */
+    static String arCount(long n, String one, String two, String few, String many) {
+        if (n == 1) return one;
+        if (n == 2) return two;
+        if (n >= 3 && n <= 10) return n + " " + few;
+        return n + " " + many;
+    }
+
+    /** "ساعة و١٢ دقيقة", from an estimate in milliseconds. */
+    static String savedTime(int blocked) {
+        long min = (long) blocked * MS_PER_BLOCKED / 60000L;
+        if (blocked == 0) return "ولا دقيقة";
+        if (min < 1) return "أقل من دقيقة";
+        long h = min / 60, m = min % 60;
+        String mm = arCount(m, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة");
+        String hh = arCount(h, "ساعة واحدة", "ساعتين", "ساعات", "ساعة");
+        if (h == 0) return mm;
+        if (m == 0) return hh;
+        return hh + " و" + mm;
+    }
+
+    /** The home panel: what was blocked this month, and the time it is estimated to have saved. */
+    View monthlyPanel(int fg, int mu, int card) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(16), dp(18), dp(16));
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setBackground(Ds.round(card, 18, this));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView t = Ds.text(this, "حجب الشهر ده", 13, mu, false);
+        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ds.text(this, monthLabel(), 12, mu, false));
+        box.addView(head);
+        TextView n = Ds.text(this, String.format(java.util.Locale.US, "%,d", monthCount), 30, Ds.primary(), true);
+        n.setPadding(0, dp(4), 0, 0);
+        box.addView(n);
+        box.addView(Ds.text(this, monthCount == 0 ? "لسه مفيش حاجة محجوبة الشهر ده" : "إعلان ومتتبع محجوب على جهازك", 13, fg, false));
+        TextView est = Ds.text(this, "وفّرتلك حوالي " + savedTime(monthCount) + " (تقدير)", 13, fg, true);
+        est.setPadding(0, dp(10), 0, 0);
+        box.addView(est);
+        TextView note = Ds.text(this, "التقدير على أساس ٥٠ مللي ثانية لكل طلب محجوب. العدد نفسه بيتحسب على جهازك ومش بيتبعت لأي مكان.", 11, mu, false);
+        note.setPadding(0, dp(4), 0, 0);
+        box.addView(note);
+        return box;
+    }
 
     /** The toolbar shield carries the state: solid while the shields are on, muted while they are off. */
     void refreshShield() {
@@ -1183,6 +1267,7 @@ public class MainActivity extends Activity {
         final boolean off = !h.isEmpty() && shieldsOff.contains(h);
         final boolean auto = !h.isEmpty() && autoTranslate.contains(h);
         LinearLayout box = openOverlay("الأدوات");
+        overlayRefresh = this::showTools;
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(0, 0, 0, dp(24));
         sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -1215,6 +1300,7 @@ public class MainActivity extends Activity {
         final String h = cur == null ? "" : hostOf(cur.url);
         final boolean off = !h.isEmpty() && shieldsOff.contains(h);
         LinearLayout box = openOverlay("الدروع");
+        overlayRefresh = this::showShields;
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(0, 0, 0, dp(24));
         sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -1285,7 +1371,10 @@ public class MainActivity extends Activity {
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 
     // ================= overlays =================
+    void reloadCurrent() { if (cur != null && !HOME.equals(cur.url) && cur.url != null && cur.url.startsWith("http")) cur.wv.reload(); }
+
     void closeOverlay() {
+        overlayRefresh = null;
         if (overlay != null && overlay.getParent() != null) ((ViewGroup) overlay.getParent()).removeView(overlay);
         overlay = null; overlayBack = null;
     }
@@ -1324,7 +1413,18 @@ public class MainActivity extends Activity {
         if (sub != null && !sub.isEmpty()) { TextView s = Ds.text(this, sub, 13, Ds.muted(), false); s.setPadding(0, dp(3), 0, 0); tx.addView(s); }
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         if (c != null) r.setOnClickListener(c);
+        pressFeedback(r);
         return r;
+    }
+
+    /** Rows dip slightly under the finger. Cheap, but it is the difference between a list and a wall. */
+    static void pressFeedback(final View v) {
+        v.setOnTouchListener((view, e) -> {
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) view.animate().scaleX(0.985f).scaleY(0.985f).setDuration(90).start();
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) view.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+            return false;
+        });
     }
 
     /** A row whose subtitle is a URL: one line, LTR, tail-truncated so the domain stays readable. */
@@ -1615,7 +1715,19 @@ public class MainActivity extends Activity {
     static final String MODE_TAB = "tab", MODE_APP = "app";
 
     /** How this site opens: a normal tab in the browser, or a window of its own. Remembered per site. */
-    String openMode(String host) { return store.sp.getString("mode:" + host, MODE_TAB); }
+    String openMode(String host) {
+        String set = store.sp.getString("mode:" + host, null);
+        if (set != null) return set;
+        // A video site reads as a web page inside tabs and as an app in its own window, so that is
+        // the default until the user says otherwise for that site.
+        return isVideoSite(host) ? MODE_APP : MODE_TAB;
+    }
+
+    static boolean isVideoSite(String host) {
+        if (host == null) return false;
+        String h = host.startsWith("www.") ? host.substring(4) : host;
+        return h.equals("youtube.com") || h.equals("m.youtube.com") || h.equals("youtu.be") || h.equals("music.youtube.com");
+    }
 
     void setOpenMode(String host, String mode) {
         if (host == null || host.isEmpty()) return;
@@ -2065,6 +2177,16 @@ public class MainActivity extends Activity {
     static final int REQ_WALL = 78;
 
     // ================= settings UI =================
+    /** A scrolling screen that comes back to where it was after a toggle rebuilds it. */
+    ScrollView scroller() {
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        final int y = overlayScrollY;
+        sv.setOnScrollChangeListener((v, x0, y0, x1, y1) -> overlayScrollY = y1);
+        sv.post(() -> sv.scrollTo(0, y));
+        return sv;
+    }
+
     LinearLayout group(LinearLayout parent) {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
@@ -2085,30 +2207,68 @@ public class MainActivity extends Activity {
     }
 
     /** Flat palette toggle: rounded track plus round thumb. Drawn by hand so it always matches the palette. */
+    /**
+     * The switch. The thumb travels and the track fades between the two colours instead of
+     * jumping, so touching it reads as a state change rather than a dead control.
+     */
     static class Tog extends android.widget.CompoundButton {
-        Tog(Context c, boolean on) { super(c); setChecked(on); }
+        float pos;
+        android.animation.ValueAnimator anim;
+        Tog(Context c, boolean on) { super(c); pos = on ? 1f : 0f; setChecked(on); }
+        @Override public void setChecked(boolean checked) {
+            boolean changed = isChecked() != checked;
+            super.setChecked(checked);
+            if (changed) glideTo(checked ? 1f : 0f);
+        }
+        void glideTo(float target) {
+            if (anim != null) anim.cancel();
+            anim = android.animation.ValueAnimator.ofFloat(pos, target);
+            anim.setDuration(170);
+            anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            anim.addUpdateListener(a -> { pos = (float) a.getAnimatedValue(); invalidate(); });
+            anim.start();
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start();
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) animate().scaleX(1f).scaleY(1f).setDuration(130).start();
+            return super.onTouchEvent(e);
+        }
         @Override protected void onMeasure(int wSpec, int hSpec) { setMeasuredDimension(Ds.dp(getContext(), 46), Ds.dp(getContext(), 28)); }
         @Override protected void onDraw(android.graphics.Canvas cv) {
             Context c = getContext();
             float h = Ds.dp(c, 26), w = Ds.dp(c, 46), top = (getHeight() - h) / 2f, r = h / 2f;
-            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL, on = isChecked();
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            int off = Ds.night() ? 0x33FFFFFF : 0x33000000;
+            int track = (Integer) new android.animation.ArgbEvaluator().evaluate(pos, off, Ds.primary());
             android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            p.setColor(on ? Ds.primary() : (Ds.night() ? 0x33FFFFFF : 0x33000000));
+            p.setColor(track);
             cv.drawRoundRect(0, top, w, top + h, r, r, p);
-            float d = h - Ds.dp(c, 8), cx = (on == rtl) ? r : w - r;
-            p.setColor(on ? 0xFFFFFFFF : (Ds.night() ? 0xFF9AA6B4 : 0xFFFFFFFF));
+            float d = h - Ds.dp(c, 8);
+            float cxOn = rtl ? r : w - r, cxOff = rtl ? w - r : r;
+            float cx = cxOff + (cxOn - cxOff) * pos;
+            p.setColor(pos > 0.5f ? 0xFFFFFFFF : (Ds.night() ? 0xFF9AA6B4 : 0xFFFFFFFF));
             cv.drawCircle(cx, top + h / 2f, d / 2f, p);
         }
     }
 
     android.widget.CompoundButton mkSwitch(boolean on) { return new Tog(this, on); }
 
+    /** Which screen is open, so a toggle can refresh its own labels once the thumb has moved. */
+    Runnable overlayRefresh;
+    int overlayScrollY;
+
     View switchRow(int icon, String title, String sub, boolean on, final android.widget.CompoundButton.OnCheckedChangeListener l) {
         LinearLayout r = (LinearLayout) row(icon, title, sub, null);
         final android.widget.CompoundButton sw = mkSwitch(on);
         r.addView(sw);
         r.setOnClickListener(v -> sw.toggle());
-        sw.setOnCheckedChangeListener(l);
+        sw.setOnCheckedChangeListener((b, checked) -> {
+            l.onCheckedChanged(b, checked);
+            // the subtitle is part of the state: rebuild the screen once the thumb lands
+            final Runnable refresh = overlayRefresh;
+            if (refresh != null) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(refresh, 210);
+        });
         return r;
     }
 
@@ -2176,13 +2336,13 @@ public class MainActivity extends Activity {
             store.sp.edit().putInt("ua", w).apply();
             if (w == 3) textInput("User Agent مخصص", "Mozilla/5.0 ...", store.sp.getString("ua_custom", ""), s -> { store.sp.edit().putString("ua_custom", s).apply(); applyAllWebSettings(true); showSettings(); });
             else { applyAllWebSettings(true); showSettings(); } })));
-        addTo(g, switchRow(R.drawable.ic_tab, "JavaScript", "لو اتقفل أغلب المواقع مش هتشتغل", store.flag("js", true), (b, on) -> { store.setFlag("js", on); applyAllWebSettings(true); }));
+        addTo(g, switchRow(R.drawable.ic_tab, "JavaScript", "لو اتقفل أغلب المواقع مش هتشتغل", store.flag("js", true), (b, on) -> { store.setFlag("js", on); applyAllWebSettings(true); reloadCurrent(); }));
         addTo(g, switchRow(R.drawable.ic_close, "منع النوافذ المنبثقة", "يمنع المواقع من فتح نوافذ لوحدها", store.flag("popups_block", true), (b, on) -> { store.setFlag("popups_block", on); applyAllWebSettings(false); }));
         addTo(g, switchRow(R.drawable.ic_lock, "التصفح الآمن", "تحذير من المواقع الخبيثة (Google Safe Browsing)", store.flag("safe", true), (b, on) -> { store.setFlag("safe", on); applyAllWebSettings(false); }));
         // -------- privacy
         col.addView(sectionLabel("الخصوصية"));
         g = group(col);
-        addTo(g, switchRow(R.drawable.ic_history, "الكوكيز", "لو اتقفلت مش هتقدر تسجل دخول في أغلب المواقع", store.flag("cookies", true), (b, on) -> { store.setFlag("cookies", on); applyAllWebSettings(true); }));
+        addTo(g, switchRow(R.drawable.ic_history, "الكوكيز", "لو اتقفلت مش هتقدر تسجل دخول في أغلب المواقع", store.flag("cookies", true), (b, on) -> { store.setFlag("cookies", on); applyAllWebSettings(true); reloadCurrent(); }));
         addTo(g, switchRow(R.drawable.ic_incognito, "كوكيز الأطراف الخارجية", "أغلبها للتتبع. قفلها أأمن", store.flag("cookies3", true), (b, on) -> { store.setFlag("cookies3", on); applyAllWebSettings(true); }));
         addTo(g, row(R.drawable.ic_lock, "أذونات المواقع", "الموقع والكاميرا والميكروفون لكل موقع", v -> showSitePerms()));
         addTo(g, row(R.drawable.ic_delete, "مسح بيانات التصفح", "اختار النوع: السجل، الكوكيز، الكاش...", v -> clearDataDialog()));
@@ -2228,13 +2388,14 @@ public class MainActivity extends Activity {
         g = group(col);
         addTo(g, row(R.drawable.ic_home, "المتصفح الافتراضي", isDefaultBrowser() ? "كومانجو هو المتصفح الافتراضي" : "اضغط لتعيين كومانجو كمتصفح افتراضي", v -> openDefaultBrowserSettings()));
         addTo(g, row(R.drawable.ic_wolf, "عن كومانجو", "الإصدار " + versionName() + " • التراخيص", v -> showAbout()));
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = scroller();
         sv.addView(col);
         return sv;
     }
 
     void showSettings() {
         LinearLayout box = openOverlay("الإعدادات");
+        overlayRefresh = this::showSettings;
         View v;
         try {
             v = settingsView();

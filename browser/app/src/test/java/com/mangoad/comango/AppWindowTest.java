@@ -80,4 +80,42 @@ public class AppWindowTest {
         SiteAppActivity w = Robolectric.buildActivity(SiteAppActivity.class, i).setup().get();
         assertTrue("only http and https are opened in a window", w.isFinishing());
     }
+
+    @Test public void youtubeOpensInItsOwnWindowUnlessTheUserSaidOtherwise() {
+        MainActivity a = open();
+        assertEquals(MainActivity.MODE_APP, a.openMode("youtube.com"));
+        assertEquals(MainActivity.MODE_APP, a.openMode("m.youtube.com"));
+        assertEquals(MainActivity.MODE_APP, a.openMode("www.youtube.com"));
+        assertEquals(MainActivity.MODE_APP, a.openMode("youtu.be"));
+        assertEquals("an ordinary site is still a tab", MainActivity.MODE_TAB, a.openMode("news.example"));
+        a.setOpenMode("youtube.com", MainActivity.MODE_TAB);
+        assertEquals("his choice wins over the default", MainActivity.MODE_TAB, a.openMode("youtube.com"));
+    }
+
+    @Test public void theAppWindowHasNoBrowserChromeButKeepsAWayOut() {
+        android.content.Intent i = new android.content.Intent(RuntimeEnvironment.getApplication(), SiteAppActivity.class)
+            .setAction(android.content.Intent.ACTION_VIEW)
+            .putExtra(SiteAppActivity.EXTRA_URL, "https://m.youtube.com/watch?v=abc")
+            .putExtra(SiteAppActivity.EXTRA_TITLE, "يوتيوب");
+        SiteAppActivity act = org.robolectric.Robolectric.buildActivity(SiteAppActivity.class, i).setup().get();
+        android.view.View root = act.getWindow().getDecorView();
+        int bars = 0, webviews = 0, grips = 0;
+        java.util.List<android.view.View> all = new java.util.ArrayList<>();
+        collect(root, all);
+        for (android.view.View v : all) {
+            if (v instanceof android.webkit.WebView) webviews++;
+            if (v instanceof android.widget.ImageView) grips++;
+        }
+        assertEquals("one page, filling the window", 1, webviews);
+        assertEquals("one small grip for the controls, nothing else", 1, grips);
+        // system back at the first page leaves the window instead of trapping him
+        act.onBackPressed();
+        org.robolectric.shadows.ShadowActivity sa = org.robolectric.Shadows.shadowOf(act);
+        assertTrue("back leaves when there is nowhere to go", act.isFinishing());
+    }
+
+    static void collect(android.view.View v, java.util.List<android.view.View> out) {
+        out.add(v);
+        if (v instanceof android.view.ViewGroup) { android.view.ViewGroup g = (android.view.ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), out); }
+    }
 }

@@ -257,6 +257,35 @@ public class DownloaderActivity extends Activity {
         setStatus("الرابط اتغير. اضغط «عرض الجودات» تاني علشان تختار الجودة.");
     }
 
+    /**
+     * Runs a call that can hang (the engine is a native process behind a JNI call) with a hard
+     * deadline, so the screen can always say something instead of waiting forever.
+     */
+    static <T> T withTimeout(final java.util.concurrent.Callable<T> task, long ms, String what) throws Exception {
+        final Object[] result = new Object[2];
+        Thread t = new Thread(() -> {
+            try { result[0] = task.call(); }
+            catch (Throwable e) { result[1] = e; }
+        }, "timeout-" + what);
+        t.setDaemon(true);
+        t.start();
+        t.join(ms);
+        if (t.isAlive()) {
+            t.interrupt();
+            throw new RuntimeException(what + " مش بيرد بعد " + (ms / 1000) + " ثانية. جرب تاني، ولو فضل واقف جرّب فيديو تاني أو افتح الرابط في المتصفح.");
+        }
+        if (result[1] != null) {
+            Throwable e = (Throwable) result[1];
+            if (e instanceof Exception) throw (Exception) e;
+            throw new RuntimeException(e);
+        }
+        @SuppressWarnings("unchecked") T out = (T) result[0];
+        return out;
+    }
+
+    /** How long the engine may take to answer before the screen stops waiting and says so. */
+    static final long ANALYZE_TIMEOUT_MS = 75000L;
+
     void analyze() {
         if (busy) return;
         final String url = extractUrl(link.getText().toString());
@@ -272,9 +301,16 @@ public class DownloaderActivity extends Activity {
         new Thread(() -> {
             String last = null;
             try {
-                long end = System.currentTimeMillis() + 60000;
-                while (!engineReady && !engineFailed && System.currentTimeMillis() < end) Thread.sleep(200);
-                if (!engineReady) throw new RuntimeException("المحرك لسه بيجهز، جرب بعد ثواني");
+                long end = System.currentTimeMillis() + 120000;
+                int waited = 0;
+                while (!engineReady && !engineFailed && System.currentTimeMillis() < end) {
+                    Thread.sleep(500);
+                    waited++;
+                    if (waited == 6) setStatus("بنجهز محرك التحميل. أول مرة بياخد وقت لأنه بيفك ملفات المحرك على الجهاز...");
+                    else if (waited == 60) setStatus("لسه بيفك ملفات المحرك. سيب الشاشة مفتوحة شوية.");
+                }
+                if (engineFailed) throw new RuntimeException(engineError);
+                if (!engineReady) throw new RuntimeException("المحرك مجهزش في دقيقتين. اقفل الشاشة وافتحها تاني، ولو كرر جرّب تعيد تثبيت التطبيق.");
                 VideoInfo vi = null;
                 boolean yt = url.contains("youtube.com") || url.contains("youtu.be");
                 String[] clients = yt ? YT_CLIENTS : new String[]{""};
@@ -282,11 +318,13 @@ public class DownloaderActivity extends Activity {
                     try {
                         YoutubeDLRequest r = new YoutubeDLRequest(url);
                         r.addOption("--no-playlist");
+                        r.addOption("--socket-timeout", "20");
+                        r.addOption("--retries", "2");
                         if (!clients[i].isEmpty()) {
                             r.addOption("--extractor-args", "youtube:player_client=" + clients[i]);
                             setStatus("يوتيوب رفض المحاولة الأولى، بنجرب طريقة تانية...");
                         }
-                        vi = YoutubeDL.getInstance().getInfo(r);
+                        vi = withTimeout(() -> YoutubeDL.getInstance().getInfo(r), ANALYZE_TIMEOUT_MS, "محرك التحميل");
                         break;
                     } catch (Throwable e) {
                         last = String.valueOf(e.getMessage());

@@ -79,14 +79,20 @@ public class DownloadService extends Service {
     }
 
     void emit(String text, int p) {
-        lastText = text; lastProgress = p;
+        lastText = text; lastProgress = p; lastTick = System.currentTimeMillis();
         final Listener l = listener;
         if (l != null) DownloaderActivity.UI.post(() -> l.onProgress(p, text));
         notifyNow(text, p, true);
     }
 
+    /** If the engine says nothing at all for this long, the download is treated as stuck. */
+    static final long STALL_MS = 120000L;
+    volatile long lastTick = System.currentTimeMillis();
+
     void run(String url, String ch) {
         String result;
+        lastTick = System.currentTimeMillis();
+        startWatchdog();
         try {
             File ext = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (ext == null) throw new IOException("التخزين الخارجي مش متاح على الجهاز");
@@ -129,6 +135,27 @@ public class DownloadService extends Service {
             result = e instanceof YoutubeDL.CanceledException ? "تم الإلغاء" : "فشل التحميل.\n" + m;
         }
         finish(result);
+    }
+
+    /**
+     * A download that goes quiet used to sit in the notification forever. This turns silence into a
+     * failure the user can read and act on, and it stops the engine rather than leaving it running.
+     */
+    void startWatchdog() {
+        Thread w = new Thread(() -> {
+            while (running) {
+                try { Thread.sleep(15000); } catch (InterruptedException e) { return; }
+                if (!running) return;
+                long idle = System.currentTimeMillis() - lastTick;
+                if (idle > STALL_MS) {
+                    try { String p = processId; if (p != null) YoutubeDL.getInstance().destroyProcessById(p); } catch (Throwable ignored) {}
+                    finish("التحميل وقف: مفيش أي تقدم من " + (STALL_MS / 1000) + " ثانية.\nممكن تكون الشبكة قطعت أو الموقع رفض الطلب. جرّب تاني، ولو كرر جرّب جودة أقل.");
+                    return;
+                }
+            }
+        }, "dl-watchdog");
+        w.setDaemon(true);
+        w.start();
     }
 
     void finish(String text) {

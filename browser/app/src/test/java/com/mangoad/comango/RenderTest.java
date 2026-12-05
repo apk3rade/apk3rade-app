@@ -720,4 +720,41 @@ public class RenderTest {
             save(shot(a.root, W, H), "translated-bar-" + (dk ? "dark" : "light"));
         }
     }
+
+    /** The three new things: the month panel, the app window with no chrome, and the switch mid-travel. */
+    @Test public void newBitsRenders() throws Exception {
+        if (System.getProperty("render") == null) return;
+        Ds.noAnim = true; Ds.variant = 2; Ds.pal = 3; Ds.mark = 4;
+        MainActivity a = open(true, 1f);
+        a.monthCount = 12840;
+        save(shot(a.buildNtp(false), W, 2600), "ntp-month-dark");
+        View mp = a.monthlyPanel(Ds.text(), Ds.muted(), Ds.surface());
+        save(shotWrapOn(mp, Ds.bg(), W, 900), "month-panel-dark");
+        MainActivity b = open(false, 1f);
+        b.monthCount = 12840;
+        View mp2 = b.monthlyPanel(Ds.text(), Ds.muted(), Ds.surface());
+        save(shotWrapOn(mp2, Ds.bg(), W, 900), "month-panel-light");
+
+        android.content.Intent i = new android.content.Intent(RuntimeEnvironment.getApplication(), SiteAppActivity.class)
+            .setAction(android.content.Intent.ACTION_VIEW)
+            .putExtra(SiteAppActivity.EXTRA_URL, "https://m.youtube.com/watch?v=abc")
+            .putExtra(SiteAppActivity.EXTRA_TITLE, "يوتيوب");
+        SiteAppActivity act = Robolectric.buildActivity(SiteAppActivity.class, i).setup().get();
+        save(shot(act.getWindow().getDecorView(), W, H), "app-window");
+
+        MainActivity c = open(true, 1f);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        col.setBackgroundColor(Ds.bg());
+        col.setPadding(48, 48, 48, 48);
+        for (float p : new float[]{0f, 0.5f, 1f}) {
+            LinearLayout r = (LinearLayout) c.row(R.drawable.ic_shield, p == 0f ? "مقفول" : p == 0.5f ? "في النص" : "شغال", "الحركة بين الحالتين", null);
+            MainActivity.Tog t = new MainActivity.Tog(c, p > 0.5f);
+            t.pos = p;
+            r.addView(t);
+            col.addView(r);
+        }
+        save(shot(col, W, 760), "switch-states");
+    }
 }

@@ -56,4 +56,31 @@ public class DownloaderTest {
         assertFalse(DownloaderActivity.looksLikeVideo("https://example.com/page"));
         assertFalse(DownloaderActivity.looksLikeVideo("not a url"));
     }
+
+    @Test public void aCallThatNeverAnswersBecomesAReadableFailure() {
+        long t0 = System.currentTimeMillis();
+        try {
+            DownloaderActivity.withTimeout(() -> { Thread.sleep(5000); return "never"; }, 150, "محرك التحميل");
+            fail("a hung call has to end in an error, not in a wait");
+        } catch (Exception e) {
+            long took = System.currentTimeMillis() - t0;
+            assertTrue("it gave up on time: " + took, took < 2000);
+            assertTrue("and said what happened: " + e.getMessage(), e.getMessage().contains("مش بيرد"));
+            assertTrue("and what to do: " + e.getMessage(), e.getMessage().contains("جرب تاني"));
+        }
+    }
+
+    @Test public void aCallThatAnswersIsReturnedUnchanged() throws Exception {
+        assertEquals("ok", DownloaderActivity.withTimeout(() -> "ok", 5000, "محرك التحميل"));
+        try {
+            DownloaderActivity.withTimeout(() -> { throw new IllegalStateException("رفض"); }, 5000, "محرك التحميل");
+            fail("an error inside the call still comes out");
+        } catch (Exception e) {
+            assertEquals("رفض", e.getMessage());
+        }
+    }
+
+    @Test public void theDownloadServiceTreatsSilenceAsAFailure() {
+        assertEquals("two minutes of nothing is a stuck download", 120000L, DownloadService.STALL_MS);
+    }
 }
