@@ -72,21 +72,35 @@ public class MainActivity extends Activity {
         boolean incognito, fromHome; String title = "تبويب جديد"; String url = HOME; boolean docStart; final List<androidx.webkit.ScriptHandler> extHandlers = new ArrayList<>();
         /** Set before the WebView is destroyed, so nothing ever asks a dead renderer to draw. */
         boolean dead;
+        /** What the shields blocked on the page that is open in this tab right now. */
+        int blockedPage;
+        /** The real address, while the tab is showing a translated copy of it. */
+        String originalUrl;
     }
 
     Store store;
     Ext ext0;
     final List<Tab> tabs = new ArrayList<>();
     Tab cur;
-    boolean desktop, adblock, noReels;
+    boolean desktop, adblock, noReels, bgAudio;
+    /** Playback speed for pages with media; 1 is normal. */
+    float speed = 1f;
+    /** Whether the open page is playing something, refreshed while the app is in front. */
+    volatile boolean mediaPlaying;
+    final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     final Set<String> shieldsOff = new HashSet<>();
     int blockedCount = 0, theme = 0, engine = 0;
+    /** Blocked per site for this run of the app, so the panel can show a real number and not a guess. */
+    final java.util.Map<String, Integer> siteBlocked = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Sites the user asked to always translate. */
+    final Set<String> autoTranslate = new HashSet<>();
 
     LinearLayout root, topBar, findBar, pill;
     TextView findCount;
     FrameLayout content;
     EditText urlBox, findBox;
-    ImageView siteIcon, reloadBtn, menuBtn;
+    ImageView siteIcon, reloadBtn, menuBtn, shieldBtn;
+    TextView shieldBar, trBar;
     TextView tabsCount;
     FrameLayout tabsBtn;
     ProgressBar progress;
@@ -108,16 +122,22 @@ public class MainActivity extends Activity {
         engine = store.sp.getInt("engine", 0);
         desktop = store.flag("desktop", false);
         adblock = store.flag("adblock", true);
+        bgAudio = store.flag("bg_audio", false);
+        speed = store.sp.getFloat("speed", 1f);
         noReels = store.flag("noreels", false);
         if (store.flag("store_suggest", true)) StoreIndex.load(getApplicationContext());
         Rules.init(this);
+        Lists.init(this);
         shieldsOff.addAll(store.sp.getStringSet("shieldsOff", new HashSet<>()));
+        autoTranslate.addAll(store.sp.getStringSet("autoTranslate", new HashSet<>()));
         resolveDark();
         buildUi();
         AdBlock.load(this);
         reloadLists();
         // signed YouTube rules: once a day, quietly, and only rebuild the tabs if something changed
         Rules.check(this, Rules.storeKey(this), false, () -> runOnUiThread(() -> reinstallAll()));
+        // the block lists update themselves the same way, signed, once a day
+        Lists.check(this, Rules.storeKey(this), false, () -> runOnUiThread(() -> { AdBlock.reload(this); reloadLists(); }));
         dlReceiver = new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
@@ -151,8 +171,96 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override protected void onPause() { super.onPause(); CookieManager.getInstance().flush(); if (cur != null) cur.wv.onPause(); saveSession(); }
-    @Override protected void onResume() { super.onResume(); if (cur != null) cur.wv.onResume(); }
+    @Override protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+        if (cur != null) {
+            // Background playback: leave the page running and hold a media service instead of pausing it.
+            if (bgAudio && mediaPlaying && startPlayback()) { /* the WebView keeps playing */ }
+            else cur.wv.onPause();
+        }
+        ui.removeCallbacks(mediaPoll);
+        saveSession();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        stopPlayback();
+        if (cur != null) cur.wv.onResume();
+        if (bgAudio) ui.post(mediaPoll);
+    }
+
+    /** Watches the open page so onPause knows whether anything is actually playing. */
+    final Runnable mediaPoll = new Runnable() {
+        @Override public void run() {
+            if (!bgAudio || cur == null || cur.dead) return;
+            try {
+                cur.wv.evaluateJavascript(ContentFilter.MEDIA_PLAYING_JS, v -> mediaPlaying = v != null && v.contains("1"));
+            } catch (Throwable ignored) {}
+            ui.postDelayed(this, 1500);
+        }
+    };
+
+    boolean startPlayback() {
+        PlaybackService.pauseHook = () -> ui.post(() -> {
+            if (cur != null && !cur.dead) {
+                try { cur.wv.evaluateJavascript(ContentFilter.MEDIA_PAUSE_JS, null); } catch (Throwable ignored) {}
+                cur.wv.onPause();
+            }
+            mediaPlaying = false;
+        });
+        try {
+            Intent i = new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            return true;
+        } catch (Throwable t) {
+            PlaybackService.pauseHook = null;
+            return false;
+        }
+    }
+
+    void stopPlayback() {
+        try { stopService(new Intent(this, PlaybackService.class)); } catch (Throwable ignored) {}
+    }
+
+    /** Playback speed for whatever is on the page, not only YouTube. */
+    void setSpeed(float r) {
+        speed = r;
+        store.sp.edit().putFloat("speed", r).apply();
+        applySpeed();
+        toast(r == 1f ? "السرعة العادية" : "السرعة ×" + (r == Math.round(r) ? String.valueOf((int) r) : String.valueOf(r)));
+    }
+
+    void applySpeed() {
+        if (speed == 1f || cur == null || cur.dead) return;
+        try { cur.wv.evaluateJavascript(ContentFilter.speedJs(speed), null); } catch (Throwable ignored) {}
+    }
+
+    boolean canPip() {
+        return Build.VERSION.SDK_INT >= 26
+            && getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    /** A small floating window that keeps the video going when the user leaves the app. */
+    void enterPip() {
+        if (cur == null || cur.url == null || HOME.equals(cur.url)) { toast("افتح فيديو الأول"); return; }
+        if (!canPip()) { toast("الصورة داخل صورة مش متاحة على الجهاز ده"); return; }
+        try {
+            android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder();
+            b.setAspectRatio(new android.util.Rational(16, 9));
+            enterPictureInPictureMode(b.build());
+        } catch (Throwable t) {
+            toast("الصورة داخل صورة مش متاحة دلوقتي");
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean in, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(in, c);
+        if (topBar == null) return;
+        topBar.setVisibility(in ? View.GONE : View.VISIBLE);
+        if (shieldBar != null) shieldBar.setVisibility(in ? View.GONE : (adblock && cur != null && shieldsOff.contains(hostOf(cur.url)) ? View.VISIBLE : View.GONE));
+        if (findBar != null && in) findBar.setVisibility(View.GONE);
+        if (!in) refreshShield();
+    }
 
     @Override public boolean onKeyDown(int k, KeyEvent e) {
         if (k == KeyEvent.KEYCODE_BACK) {
@@ -227,6 +335,8 @@ public class MainActivity extends Activity {
         reloadBtn = iconBtn(R.drawable.ic_refresh, Ds.muted(), 40, 9, v -> { if (cur == null) return; if (loading) cur.wv.stopLoading(); else if (HOME.equals(cur.url)) showHome(cur); else cur.wv.reload(); });
         pill.addView(reloadBtn);
         topBar.addView(pill, new LinearLayout.LayoutParams(0, -2, 1));
+        shieldBtn = iconBtn(R.drawable.ic_shield, Ds.muted(), 40, 10, v -> showShields());
+        topBar.addView(shieldBtn, new LinearLayout.LayoutParams(dp(40), dp(44)));
         tabsBtn = new FrameLayout(this);
         tabsCount = Ds.text(this, "1", 13, Ds.barFg(), true);
         tabsCount.setGravity(Gravity.CENTER);
@@ -243,6 +353,23 @@ public class MainActivity extends Activity {
         progress.setMax(100); progress.setVisibility(View.INVISIBLE);
         progress.getProgressDrawable().setColorFilter(Ds.primary(), android.graphics.PorterDuff.Mode.SRC_IN);
         root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
+        // when the shields are off for the site you are on, this says so until you turn them back on
+        shieldBar = Ds.text(this, "الدروع متوقفة لهذا الموقع — اضغط لتشغيلها", 13, Ds.text(), true);
+        shieldBar.setGravity(Gravity.CENTER_VERTICAL);
+        shieldBar.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable sbd = new GradientDrawable(); sbd.setColor(Ds.surface()); sbd.setStroke(dp(1), Ds.primary());
+        shieldBar.setBackground(sbd);
+        shieldBar.setVisibility(View.GONE);
+        shieldBar.setOnClickListener(v -> { if (cur != null && shieldsOff.contains(hostOf(cur.url))) toggleShields(); });
+        root.addView(shieldBar, new LinearLayout.LayoutParams(-1, -2));
+        trBar = Ds.text(this, "الصفحة مترجمة • اضغط لعرض الأصل", 13, Ds.text(), true);
+        trBar.setGravity(Gravity.CENTER_VERTICAL);
+        trBar.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable tbd = new GradientDrawable(); tbd.setColor(Ds.surface()); tbd.setStroke(dp(1), Ds.primary());
+        trBar.setBackground(tbd);
+        trBar.setVisibility(View.GONE);
+        trBar.setOnClickListener(v -> showOriginal());
+        root.addView(trBar, new LinearLayout.LayoutParams(-1, -2));
         // --- content ---
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -649,7 +776,7 @@ public class MainActivity extends Activity {
             tx.addView(Ds.text(this, adblock ? "الدروع شغالة" : "الدروع متوقفة", 15, fg, true));
             tx.addView(Ds.text(this, "تم حظر " + blockedCount + " طلب إعلانات وتتبع", 12, mu, false));
             card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            card.setOnClickListener(v -> showSettings());
+            card.setOnClickListener(v -> showShields());
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2); cl.topMargin = dp(20);
             body.addView(card, cl);
             StoreIndex six = StoreIndex.current;
@@ -757,7 +884,7 @@ public class MainActivity extends Activity {
     /** Runs the scripts on page start/finish when document-start injection is unavailable or failed. */
     void injectFallback(Tab t, String u) {
         if (u == null || !u.startsWith("http")) return;
-        if (adblock && t.scriptHandler == null && !shieldsOff.contains(hostOf(u))) {
+        if (adblock && t.scriptHandler == null && !shieldsOff.contains(pageHost(t))) {
             ContentFilter.injections++;
             t.wv.evaluateJavascript(ContentFilter.script(shieldsOff, noReels), null);
         }
@@ -773,6 +900,7 @@ public class MainActivity extends Activity {
         store.sp.edit().putStringSet("shieldsOff", new HashSet<>(shieldsOff)).apply();
         reinstallAll();
         cur.wv.reload();
+        refreshShield();
         toast(shieldsOff.contains(h) ? "تم إيقاف الدروع لهذا الموقع" : "تم تشغيل الدروع لهذا الموقع");
     }
 
@@ -838,9 +966,9 @@ public class MainActivity extends Activity {
         });
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                if (adblock && r.getUrl() != null && !r.isForMainFrame() && !shieldsOff.contains(hostOf(t.url))
-                    && ContentFilter.block(r.getUrl().toString(), r.getUrl().getHost(), hostOf(t.url))) {
-                    blockedCount++;
+                if (adblock && r.getUrl() != null && !r.isForMainFrame() && !shieldsOff.contains(pageHost(t))
+                    && ContentFilter.block(r.getUrl().toString(), r.getUrl().getHost(), pageHost(t))) {
+                    noteBlocked(t);
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 }
                 return null;
@@ -872,11 +1000,17 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public void onPageStarted(WebView v, String u, Bitmap f) {
-                t.url = u; injectFallback(t, u);
+                t.url = u; injectFallback(t, u); resetPageCount(t);
                 if (t == cur) { setLoading(true); showUrl(t); updateDlFab(); }
             }
             @Override public void onPageFinished(WebView v, String u) {
+                if (t == cur && u != null && !isTranslated(u) && autoTranslate.contains(pageHost(t)) && u.startsWith("http")) {
+                    String tr = translateUrl(u, store.sp.getString("tlang", "ar"));
+                    if (tr != null) { t.originalUrl = u; v.loadUrl(tr); return; }
+                }
                 t.url = u; t.title = v.getTitle() == null ? u : v.getTitle(); injectFallback(t, u);
+                if (t == cur) applySpeed();
+                if (t == cur && adblock && isTranslated(u)) checkTranslationLanded(t);
                 if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); }
                 if (!t.incognito && u != null && u.startsWith("http")) store.addFront("history", t.title, u, 500);
             }
@@ -1007,9 +1141,125 @@ public class MainActivity extends Activity {
     // ================= navigation =================
     void showUrl(Tab t) { updateDlFab();
         boolean home = HOME.equals(t.url) || t.url == null || t.url.startsWith("data:");
-        if (!urlBox.hasFocus()) urlBox.setText(home ? "" : t.url);
+        // a translated page keeps showing its real address, not Google's proxy address
+        String shown = (isTranslated(t.url) && t.originalUrl != null) ? t.originalUrl : t.url;
+        if (!urlBox.hasFocus()) urlBox.setText(home ? "" : shown);
         boolean https = t.url != null && t.url.startsWith("https://");
         siteIcon.setImageDrawable(Ds.icon(this, https ? R.drawable.ic_lock : R.drawable.ic_search, https ? Ds.primary() : Ds.muted()));
+        refreshShield();
+        if (trBar != null) trBar.setVisibility(isTranslated(t.url) ? View.VISIBLE : View.GONE);
+    }
+
+    /** One blocked request, counted three ways: this page, this site this run, and the whole run. */
+    void noteBlocked(Tab t) {
+        if (t == null) return;
+        t.blockedPage++;
+        blockedCount++;
+        String h = hostOf(t.url);
+        if (!h.isEmpty()) siteBlocked.merge(h, 1, Integer::sum);
+    }
+
+    void resetPageCount(Tab t) { if (t != null) t.blockedPage = 0; }
+
+    /** The toolbar shield carries the state: solid while the shields are on, muted while they are off. */
+    void refreshShield() {
+        if (shieldBtn == null) return;
+        String h = cur == null ? "" : hostOf(cur.url);
+        boolean off = adblock && !h.isEmpty() && shieldsOff.contains(h);
+        shieldBtn.setImageDrawable(Ds.icon(this, R.drawable.ic_shield, adblock && !off ? Ds.primary() : Ds.muted()));
+        if (shieldBar != null) shieldBar.setVisibility(off ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * The one place that says what the shields are doing on the site you are on: how much was blocked
+     * on this page and for this site, the switch for this site, and a way back to the lists.
+     */
+    /**
+     * Our tools in one place, each one real and each one switchable. No Chrome extension runs here,
+     * and the screen says so rather than implying otherwise.
+     */
+    void showTools() {
+        final String h = cur == null ? "" : pageHost(cur);
+        final boolean off = !h.isEmpty() && shieldsOff.contains(h);
+        final boolean auto = !h.isEmpty() && autoTranslate.contains(h);
+        LinearLayout box = openOverlay("الأدوات");
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(0, 0, 0, dp(24));
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout g = group(col);
+        TextView note = Ds.text(this, "أدوات شغالة جوه كومانجو. إضافات متجر كروم مش بتشتغل هنا، لأنها محتاجة محرك كروم نفسه.", 12, Ds.muted(), false);
+        note.setPadding(dp(18), dp(14), dp(18), dp(6));
+        addTo(g, note);
+
+        LinearLayout g2 = group(col);
+        addTo(g2, switchRow(R.drawable.ic_shield, "حظر الإعلانات والتتبع",
+            h.isEmpty() ? "افتح موقع الأول" : (off ? "متوقف هنا" : "شغال هنا • " + (cur == null ? 0 : cur.blockedPage) + " طلب على الصفحة دي"),
+            !off && !h.isEmpty(), (b, on) -> { if (!h.isEmpty() && on == off) { toggleShields(); showTools(); } }));
+        addTo(g2, switchRow(R.drawable.ic_translate, "ترجمة الموقع للعربية دايماً",
+            h.isEmpty() ? "افتح موقع الأول" : (auto ? "بيفتح مترجم" : "زي ما هو"), auto && !h.isEmpty(),
+            (b, on) -> { setAutoTranslate(h, on); showTools(); }));
+
+        LinearLayout g3 = group(col);
+        addTo(g3, row(R.drawable.ic_translate, "ترجمة الصفحة دي", isTranslated(cur == null ? null : cur.url) ? "مترجمة • اضغط لعرض الأصل" : "بترجمة جوجل نفسها اللي كروم بيستخدمها",
+            v -> { if (cur != null && isTranslated(cur.url)) showOriginal(); else translatePage(); }));
+        addTo(g3, row(R.drawable.ic_pdf, "حفظ الصفحة PDF", "عن طريق طباعة أندرويد", v -> savePdf()));
+        addTo(g3, row(R.drawable.ic_movie, "تحميل فيديو", "من الصفحة اللي فاتحها", v -> menuAction(5)));
+        addTo(g3, row(R.drawable.ic_more, "الإضافات المثبتة", ext.items.isEmpty() ? "ولا إضافة" : ext.items.size() + " إضافة", v -> showExtensions()));
+        addTo(g3, row(R.drawable.ic_settings, "إعدادات الحماية", "القوائم والقواعد والمظهر", v -> showSettings()));
+
+        sv.addView(col);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    void showShields() {
+        final String h = cur == null ? "" : hostOf(cur.url);
+        final boolean off = !h.isEmpty() && shieldsOff.contains(h);
+        LinearLayout box = openOverlay("الدروع");
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(0, 0, 0, dp(24));
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout g = group(col);
+
+        if (!adblock) {
+            LinearLayout warn = new LinearLayout(this); warn.setOrientation(LinearLayout.VERTICAL); warn.setPadding(dp(18), dp(14), dp(18), dp(14));
+            GradientDrawable wd = new GradientDrawable(); wd.setColor(Ds.surface()); wd.setStroke(dp(1), Ds.primary()); warn.setBackground(wd);
+            warn.addView(Ds.text(this, "الحماية متوقفة من الإعدادات", 15, Ds.text(), true));
+            warn.addView(Ds.text(this, "مفيش أي طلب بيتحظر على كل المواقع. شغّلها من هنا.", 12, Ds.muted(), false));
+            warn.setOnClickListener(v -> { adblock = true; store.setFlag("adblock", true); reinstallAll(); refreshShield(); showShields(); });
+            addTo(g, warn);
+        } else if (off) {
+            LinearLayout warn = new LinearLayout(this); warn.setOrientation(LinearLayout.VERTICAL); warn.setPadding(dp(18), dp(14), dp(18), dp(14));
+            GradientDrawable wd = new GradientDrawable(); wd.setColor(Ds.surface()); wd.setStroke(dp(2), Ds.primary()); warn.setBackground(wd);
+            warn.addView(Ds.text(this, "الدروع متوقفة لهذا الموقع", 16, Ds.text(), true));
+            warn.addView(Ds.text(this, "كل الإعلانات والمتتبعات بتتحمّل هنا. لو الصفحة بقت شغالة كده، سيبه مقفول.", 12, Ds.muted(), false));
+            TextView back = Ds.text(this, "شغّل الدروع لهذا الموقع", 14, Ds.primary(), true); back.setPadding(0, dp(10), 0, 0);
+            back.setOnClickListener(v -> { toggleShields(); showShields(); });
+            warn.addView(back);
+            addTo(g, warn);
+        }
+
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setBackground(Ds.round(Ds.surface(), 18, this));
+        int session = h.isEmpty() ? 0 : (siteBlocked.containsKey(h) ? siteBlocked.get(h) : 0);
+        if (!h.isEmpty()) card.addView(Ds.text(this, h, 12, Ds.muted(), false));
+        card.addView(Ds.text(this, h.isEmpty() ? "مفيش صفحة مفتوحة" : "على هذه الصفحة", 12, Ds.muted(), false));
+        TextView big = Ds.text(this, String.valueOf(cur == null ? 0 : cur.blockedPage), 40, Ds.primary(), true);
+        big.setPadding(0, dp(2), 0, dp(2)); card.addView(big);
+        card.addView(Ds.text(this, session + " طلب على هذا الموقع في هذه الجلسة", 12, Ds.muted(), false));
+        addTo(g, card);
+
+        LinearLayout g2 = group(col);
+        addTo(g2, switchRow(R.drawable.ic_shield, "الدروع على هذا الموقع",
+            h.isEmpty() ? "افتح موقع الأول" : (off ? "متوقفة هنا" : "شغالة هنا"), !off && !h.isEmpty(),
+            (b, on) -> { if (!h.isEmpty() && on == off) { toggleShields(); showShields(); } }));
+        addTo(g2, row(R.drawable.ic_translate, "الأدوات", "الحجب والترجمة وPDF وتحميل الفيديو في مكان واحد", v -> showTools()));
+        addTo(g2, row(R.drawable.ic_tab, "افتح الموقع كتطبيق لوحده", "نافذة من غير شريط العناوين، بنفس الحجب", v -> openAsApp()));
+        addTo(g2, row(R.drawable.ic_home, "أضف للشاشة الرئيسية", "تاب أو تطبيق، وانت تختار", v -> addToHome()));
+        addTo(g2, row(R.drawable.ic_shield, "قوائم الحظر", Lists.summary(), v -> listsDialog()));
+        addTo(g2, row(R.drawable.ic_lock, "مواقع مستثناة من الحظر", shieldsOff.isEmpty() ? "ولا موقع" : shieldsOff.size() + " موقع", v -> showAllowList()));
+        addTo(g2, row(R.drawable.ic_more, "إعدادات الحماية", "القوائم والقواعد", v -> showSettings()));
+        sv.addView(col);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     String normalize(String in) { return UrlUtil.normalize(in, ENGINES[engine][1], ENGINES[engine][2]); }
@@ -1217,6 +1467,33 @@ public class MainActivity extends Activity {
             .setNegativeButton("إغلاق", null).show();
     }
 
+    /** Block lists: shows what is active, checks for an update now, or falls back to the bundled copy. */
+    void listsDialog() {
+        dlg().setTitle("قوائم الحظر")
+            .setMessage(Lists.summary()
+                + "\n\nقوائم EasyList وEasyPrivacy والنطاقات بتتحدّث من المتجر كل 24 ساعة، وأي تحديث لازم يكون موقّع بمفتاح المتجر ويطابق بصمة كل ملف قبل ما يتطبق. لو التحديث ناقص أو مش موقّع، القوائم اللي عندك بتفضل شغالة.")
+            .setPositiveButton("تحديث الآن", (d, w) -> {
+                toast("بيتحقق من التحديث...");
+                Lists.check(this, Rules.storeKey(this), true, () -> runOnUiThread(() -> {
+                    AdBlock.reload(this); reloadLists(); showSettings(); toast(Lists.status);
+                }));
+            })
+            .setNeutralButton("استعادة المدمجة", (d, w) -> {
+                Lists.reset(this); AdBlock.reload(this); reloadLists(); showSettings(); toast(Lists.status);
+            })
+            .setNegativeButton("إغلاق", null).show();
+    }
+
+    /** 1x by default; anything else is applied to the page and to whatever starts playing later. */
+    void speedDialog() {
+        final float[] rates = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+        String[] labels = new String[rates.length];
+        for (int i = 0; i < rates.length; i++) labels[i] = rates[i] == 1f ? "عادية (×1)" : "×" + (rates[i] == Math.round(rates[i]) ? String.valueOf((int) rates[i]) : String.valueOf(rates[i]));
+        dlg().setTitle("سرعة التشغيل")
+            .setItems(labels, (d, w) -> { setSpeed(rates[w]); showSettings(); })
+            .setNegativeButton("إغلاق", null).show();
+    }
+
     void confirmCloseAll() {
         if (tabs.isEmpty()) return;
         dlg().setTitle("إغلاق كل التبويبات؟")
@@ -1256,7 +1533,8 @@ public class MainActivity extends Activity {
             LinearLayout gg = new LinearLayout(this); gg.setOrientation(LinearLayout.VERTICAL); LinearLayout rowL = null; int ci = 0; gg.setPadding(dp(8), dp(8), dp(8), dp(12));
             Object[][] its = {{R.drawable.ic_add, "تبويب جديد", 0}, {R.drawable.ic_incognito, "تبويب خفي", 1}, {R.drawable.ic_bookmark, "العلامات", 2}, {R.drawable.ic_history, "السجل", 3},
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
-                {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10}};
+                {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
+                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -1280,6 +1558,8 @@ public class MainActivity extends Activity {
             {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5},
             {R.drawable.ic_find, "بحث في الصفحة", 6}, {R.drawable.ic_desktop, "وضع الكمبيوتر" + (desktop ? "  ✓" : ""), 7},
             {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ كـ PDF", 10},
+            {R.drawable.ic_home, "أضف الشاشة الرئيسية", 11},
+            {R.drawable.ic_translate, "الأدوات", 12},
             {R.drawable.ic_settings, "الإعدادات", 8}};
         for (final Object[] it : items) {
             View r = row((Integer) it[0], (String) it[1], null, v -> { dismiss.run(); menuAction((Integer) it[2]); });
@@ -1299,6 +1579,112 @@ public class MainActivity extends Activity {
         return iv;
     }
 
+    /**
+     * The launcher shortcut for one site. It carries the site address into this same activity, so the
+     * icon opens the site inside Comango: our blocking, our tabs, our Arabic UI, not Chrome's.
+     */
+    android.content.pm.ShortcutInfo siteShortcut(String url, String title) {
+        if (Build.VERSION.SDK_INT < 25) return null;
+        String h = hostOf(url);
+        String label = title == null || title.trim().isEmpty() ? h : title.trim();
+        if (label.length() > 40) label = label.substring(0, 40).trim();
+        String shortLabel = h.isEmpty() ? label : h;
+        if (shortLabel.length() > 12) shortLabel = shortLabel.substring(0, 12);
+        Intent target;
+        if (MODE_APP.equals(openMode(h))) {
+            target = new Intent(this, SiteAppActivity.class).setAction(Intent.ACTION_VIEW).putExtra(SiteAppActivity.EXTRA_URL, url).putExtra(SiteAppActivity.EXTRA_TITLE, label);
+        } else {
+            target = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url));
+        }
+        return new android.content.pm.ShortcutInfo.Builder(this, "site:" + h)
+            .setShortLabel(shortLabel)
+            .setLongLabel(label)
+            .setIntent(target)
+            .setIcon(shortcutIcon(url))
+            .build();
+    }
+
+    android.graphics.drawable.Icon shortcutIcon(String url) {
+        try {
+            android.graphics.Bitmap bm = Fav.get(this, url);
+            if (bm != null && bm.getWidth() >= 24) return android.graphics.drawable.Icon.createWithBitmap(bm);
+        } catch (Throwable ignored) {}
+        return android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher);
+    }
+
+    static final String MODE_TAB = "tab", MODE_APP = "app";
+
+    /** How this site opens: a normal tab in the browser, or a window of its own. Remembered per site. */
+    String openMode(String host) { return store.sp.getString("mode:" + host, MODE_TAB); }
+
+    void setOpenMode(String host, String mode) {
+        if (host == null || host.isEmpty()) return;
+        store.sp.edit().putString("mode:" + host, mode).apply();
+    }
+
+    /** Opens the page that is on screen in its own window, without the browser chrome. */
+    void openAsApp() {
+        if (cur == null || cur.url == null || !cur.url.startsWith("http")) { toast("افتح الموقع الأول"); return; }
+        setOpenMode(hostOf(cur.url), MODE_APP);
+        Intent i = new Intent(this, SiteAppActivity.class)
+            .putExtra(SiteAppActivity.EXTRA_URL, cur.url)
+            .putExtra(SiteAppActivity.EXTRA_TITLE, cur.title);
+        startActivity(i);
+    }
+
+    /** Puts the site that is open now on the home screen, after asking how it should open. */
+    void addToHome() {
+        if (cur == null || cur.url == null || !cur.url.startsWith("http")) { toast("افتح الموقع الأول وبعدين ضيفه للشاشة"); return; }
+        final String h = hostOf(cur.url);
+        boolean app = MODE_APP.equals(openMode(h));
+        dlg().setTitle("يفتح إزاي؟")
+            .setMessage(h + "\n\nكـ تطبيق: بيفتح لوحده في نافذة من غير شريط العناوين.\nكـ تاب: بيفتح جوه كومانجو مع باقي التابات.")
+            .setPositiveButton(app ? "تطبيق لوحده ✓" : "تطبيق لوحده", (d, w) -> { setOpenMode(h, MODE_APP); pinShortcut(); })
+            .setNeutralButton(app ? "تاب عادي" : "تاب عادي ✓", (d, w) -> { setOpenMode(h, MODE_TAB); pinShortcut(); })
+            .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Does the pinning itself, using whatever mode is stored for this site. */
+    void pinShortcut() {
+        if (cur == null || cur.url == null) return;
+        final String url = cur.url, title = cur.title;
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                android.content.pm.ShortcutManager sm = (android.content.pm.ShortcutManager) getSystemService(Context.SHORTCUT_SERVICE);
+                if (sm != null && sm.isRequestPinShortcutSupported()) {
+                    sm.requestPinShortcut(siteShortcut(url, title), null);
+                    shortcutHint();
+                    return;
+                }
+            } catch (Throwable t) { android.util.Log.e("comango", "pin shortcut failed", t); }
+        }
+        // Android 7 and older: the old launcher broadcast. Some launchers honour it, some ignore it.
+        try {
+            Intent i = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+            i.putExtra(Intent.EXTRA_SHORTCUT_INTENT, new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)));
+            i.putExtra(Intent.EXTRA_SHORTCUT_NAME, title == null || title.trim().isEmpty() ? hostOf(url) : title);
+            i.putExtra("duplicate", false);
+            android.graphics.Bitmap bm = Fav.get(this, url);
+            if (bm != null) i.putExtra(Intent.EXTRA_SHORTCUT_ICON, bm);
+            else i.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher));
+            sendBroadcast(i);
+            shortcutHint();
+        } catch (Throwable t) {
+            toast("الشاشة دي مش بتقبل اختصارات من التطبيقات");
+        }
+    }
+
+    static final String SHORTCUT_HINT_TITLE = "الاختصار جاهز";
+    static final String SHORTCUT_HINT_BODY =
+        "الاختصار بيفتح الموقع جوه كومانجو، بالحجب والتابات بتاعتنا. الموقع اللي بتضيفه من كروم بيفتح في كروم من غير حجبنا.";
+
+    /** One line, once, so nobody has to guess what the icon they just added will do. */
+    void shortcutHint() {
+        if (store.flag("shortcut_hint", false)) return;
+        store.setFlag("shortcut_hint", true);
+        dlg().setTitle(SHORTCUT_HINT_TITLE).setMessage(SHORTCUT_HINT_BODY).setPositiveButton("تمام", null).show();
+    }
+
     void menuAction(int id) {
         switch (id) {
             case 0: newTab(HOME, false); break;
@@ -1312,6 +1698,8 @@ public class MainActivity extends Activity {
             case 8: showSettings(); break;
             case 9: translatePage(); break;
             case 10: savePdf(); break;
+            case 11: addToHome(); break;
+            case 12: showTools(); break;
         }
     }
 
@@ -1597,11 +1985,71 @@ public class MainActivity extends Activity {
 
     void restyle() { loadStyle(); resolveDark(); rebuildUi(); showSettings(); }
 
+    static boolean isTranslated(String u) { return u != null && u.contains(".translate.goog/"); }
+
+    /**
+     * The address of the same page through Google's translate proxy, which is what Chrome's own page
+     * translation uses. The host is rewritten the way Google expects: dots become dashes and an
+     * existing dash doubles, then the page path and query ride along untouched.
+     */
+    static String translateUrl(String original, String target) {
+        if (original == null) return null;
+        try {
+            java.net.URI u = java.net.URI.create(original);
+            String host = u.getHost();
+            if (host == null || host.isEmpty()) return null;
+            String h = host.replace("-", "--").replace(".", "-");
+            String path = u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath();
+            StringBuilder b = new StringBuilder("https://").append(h).append(".translate.goog").append(path)
+                .append("?_x_tr_sl=auto&_x_tr_tl=").append(target).append("&_x_tr_hl=ar");
+            if (u.getRawQuery() != null && !u.getRawQuery().isEmpty()) b.append('&').append(u.getRawQuery());
+            return b.toString();
+        } catch (Throwable t) { return null; }
+    }
+
+    /** The site the user thinks they are on: the original, even while a translation is showing. */
+    String pageHost(Tab t) {
+        if (t == null) return "";
+        return hostOf(t.originalUrl != null ? t.originalUrl : t.url);
+    }
+
     void translatePage() {
         if (cur == null || cur.url == null || !cur.url.startsWith("http")) { toast("افتح صفحة الأول"); return; }
-        if (cur.url.contains("translate.google.com/translate") || cur.url.contains("translate.goog")) { toast("الصفحة مترجمة بالفعل"); return; }
-        String tl = store.sp.getString("tlang", "ar");
-        cur.wv.loadUrl("https://translate.google.com/translate?sl=auto&tl=" + tl + "&u=" + Uri.encode(cur.url));
+        if (isTranslated(cur.url)) { toast("الصفحة مترجمة بالفعل"); return; }
+        String t = translateUrl(cur.url, store.sp.getString("tlang", "ar"));
+        if (t == null) { toast("مش قادر أترجم العنوان ده"); return; }
+        cur.originalUrl = cur.url;
+        cur.wv.loadUrl(t);
+        toast("بنترجم الصفحة...");
+    }
+
+    /** Back to the page as the site published it. */
+    void showOriginal() {
+        if (cur == null) return;
+        String o = cur.originalUrl;
+        cur.originalUrl = null;
+        if (o != null) cur.wv.loadUrl(o); else toast("مفيش أصل محفوظ");
+    }
+
+    /** A translated page that came back untranslated says so instead of pretending it worked. */
+    void checkTranslationLanded(Tab t) {
+        if (t == null || t.dead) return;
+        try {
+            t.wv.evaluateJavascript("(function(){try{var b=document.body?document.body.innerText:'';"
+                + "var m=b.match(/[\\u0600-\\u06FF]/g);return (m?m.length:0)>40?'1':'0'}catch(e){return '0'}})()", v -> {
+                boolean ok = v != null && v.contains("1");
+                if (!ok && t == cur && trBar != null) {
+                    trBar.setText("الصفحة دي مش قابلة للترجمة من جوجل • اضغط لعرض الأصل");
+                    trBar.setVisibility(View.VISIBLE);
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    void setAutoTranslate(String host, boolean on) {
+        if (host == null || host.isEmpty()) return;
+        if (on) autoTranslate.add(host); else autoTranslate.remove(host);
+        store.sp.edit().putStringSet("autoTranslate", new HashSet<>(autoTranslate)).apply();
     }
 
     void savePdf() {
@@ -1742,7 +2190,7 @@ public class MainActivity extends Activity {
         col.addView(sectionLabel("الدروع"));
         g = group(col);
         addTo(g, switchRow(R.drawable.ic_shield, "حظر الإعلانات والتتبع", (AdBlock.size() + ContentFilter.networkRules) + " قاعدة حظر • " + ContentFilter.cosmeticRules + " قاعدة إخفاء • تم حظر " + blockedCount + " طلب", adblock, (b, on) -> {
-            adblock = on; store.setFlag("adblock", on); reinstallAll(); if (cur != null && !HOME.equals(cur.url)) cur.wv.reload(); }));
+            adblock = on; store.setFlag("adblock", on); reinstallAll(); refreshShield(); if (cur != null && !HOME.equals(cur.url)) cur.wv.reload(); }));
         addTo(g, switchRow(R.drawable.ic_shield, "قائمة EasyList", "إعلانات المواقع (إعادة تحميل القوائم لحظات)", store.flag("l_easylist", true), (b, on) -> { store.setFlag("l_easylist", on); reloadLists(); }));
         addTo(g, switchRow(R.drawable.ic_shield, "قائمة EasyPrivacy", "متتبعات وتحليلات", store.flag("l_privacy", true), (b, on) -> { store.setFlag("l_privacy", on); reloadLists(); }));
         addTo(g, switchRow(R.drawable.ic_shield, "قائمة النطاقات", "أكثر من 3500 نطاق إعلانات ومتتبعات", store.flag("l_hosts", true), (b, on) -> { store.setFlag("l_hosts", on); AdBlock.hostsOn = on; }));
@@ -1751,6 +2199,7 @@ public class MainActivity extends Activity {
         addTo(g, row(R.drawable.ic_bookmark, "مواقع مستثناة من الحظر", shieldsOff.isEmpty() ? "ولا موقع" : shieldsOff.size() + " موقع", v -> showAllowList()));
         addTo(g, switchRow(R.drawable.ic_movie, "إخفاء الريلز والشورتس", "يخفي Reels وShorts في يوتيوب وفيسبوك وإنستجرام", noReels, (b, on) -> { noReels = on; store.setFlag("noreels", on); reinstallAll(); if (cur != null && !HOME.equals(cur.url)) cur.wv.reload(); }));
         addTo(g, row(R.drawable.ic_shield, "قواعد يوتيوب", Rules.summary(), v -> rulesDialog()));
+        addTo(g, row(R.drawable.ic_shield, "تحديث قوائم الحظر", Lists.summary(), v -> listsDialog()));
         addTo(g, switchRow(R.drawable.ic_search, "اقتراحات متجر apk3rade", "يقترح تطبيقات المتجر وأنت تكتب. البحث على الجهاز ولا يُرسل أي نص", store.flag("store_suggest", true), (b, on) -> { store.setFlag("store_suggest", on); if (on) StoreIndex.load(getApplicationContext()); }));
         // -------- extensions
         col.addView(sectionLabel("الإضافات"));
@@ -1765,11 +2214,20 @@ public class MainActivity extends Activity {
         addTo(g, row(R.drawable.ic_home, "مجلد التحميل", "Downloads/" + (fd.isEmpty() ? "" : fd), v -> textInput("اسم المجلد داخل Downloads", "Comango  (فاضي = Downloads مباشرة)", store.sp.getString("dlfolder", ""), s -> {
             store.sp.edit().putString("dlfolder", s.replaceAll("[^\\p{L}\\p{N} _-]", "")).apply(); showSettings(); })));
         addTo(g, switchRow(R.drawable.ic_download, "التحميل على الواي فاي فقط", "الملفات العادية. بدون استهلاك باقة الموبايل", store.flag("wifionly", false), (b, on) -> store.setFlag("wifionly", on)));
+        // -------- playback
+        col.addView(sectionLabel("التشغيل"));
+        g = group(col);
+        addTo(g, switchRow(R.drawable.ic_movie, "الصوت في الخلفية", bgAudio ? "شغال: الصوت بيكمّل والشاشة مقفولة" : "مقفول: الصوت بيقف لما تسيب التطبيق", bgAudio, (b, on) -> {
+            bgAudio = on; store.setFlag("bg_audio", on);
+            if (on) ui.post(mediaPoll); else { ui.removeCallbacks(mediaPoll); stopPlayback(); }
+        }));
+        addTo(g, row(R.drawable.ic_movie, "سرعة التشغيل", speed == 1f ? "السرعة العادية" : "×" + (speed == Math.round(speed) ? String.valueOf((int) speed) : String.valueOf(speed)), v -> speedDialog()));
+        addTo(g, row(R.drawable.ic_tab, "صورة داخل صورة", canPip() ? "الفيديو يكمّل في نافذة صغيرة" : "مش متاحة على الجهاز ده", v -> enterPip()));
         // -------- app
         col.addView(sectionLabel("التطبيق"));
         g = group(col);
         addTo(g, row(R.drawable.ic_home, "المتصفح الافتراضي", isDefaultBrowser() ? "كومانجو هو المتصفح الافتراضي" : "اضغط لتعيين كومانجو كمتصفح افتراضي", v -> openDefaultBrowserSettings()));
-        addTo(g, row(R.drawable.ic_wolf, "عن كومانجو", "الإصدار 0.4.0 • التراخيص", v -> showAbout()));
+        addTo(g, row(R.drawable.ic_wolf, "عن كومانجو", "الإصدار " + versionName() + " • التراخيص", v -> showAbout()));
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
         return sv;
@@ -1777,7 +2235,34 @@ public class MainActivity extends Activity {
 
     void showSettings() {
         LinearLayout box = openOverlay("الإعدادات");
-        box.addView(settingsView(), new LinearLayout.LayoutParams(-1, 0, 1));
+        View v;
+        try {
+            v = settingsView();
+        } catch (Throwable t) {
+            // A settings screen that fails to build used to come up empty with no explanation.
+            // Now it says what broke and where, so a phone that fails can be diagnosed.
+            android.util.Log.e("comango", "settings failed to build", t);
+            box.addView(errorPanel("الإعدادات", t), new LinearLayout.LayoutParams(-1, 0, 1));
+            return;
+        }
+        box.addView(v, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    /** What a screen shows instead of a blank page when it cannot be built. */
+    View errorPanel(String where, Throwable t) {
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(20), dp(24), dp(20), dp(24));
+        col.addView(Ds.text(this, "حصلت مشكلة في فتح " + where, 17, Ds.text(), true));
+        col.addView(Ds.text(this, "ابعت صورة الشاشة دي وهنعرف سبب المشكلة بالظبط.", 13, Ds.muted(), false));
+        TextView box = Ds.text(this, String.valueOf(t) + "\n\n" + android.util.Log.getStackTraceString(t), 11, Ds.muted(), false);
+        box.setTextIsSelectable(true);
+        box.setPadding(0, dp(16), 0, 0);
+        col.addView(box);
+        sv.addView(col);
+        return sv;
     }
 
     boolean isDefaultBrowser() {
@@ -1812,7 +2297,7 @@ public class MainActivity extends Activity {
         box.addView(head, new LinearLayout.LayoutParams(-1, -2));
         TextView nm = Ds.text(this, "كومانجو", 20, Ds.text(), true); nm.setGravity(Gravity.CENTER); nm.setPadding(0, dp(8), 0, 0);
         box.addView(nm);
-        TextView tv = Ds.text(this, "الإصدار " + versionName() + "\nمتصفح مبني على Android WebView بدون إعلانات داخل التطبيق.\n\nالتراخيص:\n• كومانجو: GPLv3\n• EasyList وEasyPrivacy: GPLv3+ / CC BY-SA 3.0\n• قائمة النطاقات: Yoyo ad servers\n• تحميل الفيديو: youtubedl-android وyt-dlp وFFmpeg (GPLv3 / Unlicense)\n• الخط: IBM Plex Sans Arabic (OFL)\n• androidx.webkit: Apache 2.0", 14, Ds.night() ? Ds.text() : Ds.text(), false);
+        TextView tv = Ds.text(this, "الإصدار " + versionName() + "\nمتصفح مبني على Android WebView بدون إعلانات داخل التطبيق.\n\nالتراخيص:\n• كومانجو: GPLv3\n• EasyList وEasyPrivacy: GPLv3+ / CC BY-SA 3.0\n• قائمة النطاقات: Yoyo ad servers\n• تحميل الفيديو: youtubedl-android وyt-dlp وFFmpeg (GPLv3 / Unlicense)\n• الخط: IBM Plex Sans Arabic (OFL)\n• androidx.webkit: Apache 2.0\n\nالكود المصدري الكامل متاح مجانًا عند الطلب من صفحة التواصل على موقعنا، والعرض ساري ٣ سنوات من تاريخ الإصدار.", 14, Ds.night() ? Ds.text() : Ds.text(), false);
         tv.setPadding(dp(24), dp(12), dp(24), dp(24));
         box.addView(tv);
         ScrollView sv = new ScrollView(this); sv.addView(box);

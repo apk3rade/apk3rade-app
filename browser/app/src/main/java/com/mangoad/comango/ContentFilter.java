@@ -27,7 +27,7 @@ final class ContentFilter {
             ready = false;
             HOST_RULES.clear(); EXCEPT.clear(); GENERIC_CSS.clear(); SITE_CSS.clear(); networkRules = 0; cosmeticRules = 0; resetCache();
             for (String f : files) {
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(f), "UTF-8"))) {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(Lists.open(c, f), "UTF-8"))) {
                     String l; while ((l = r.readLine()) != null) parse(l);
                 } catch (Exception ignored) {}
             }
@@ -196,6 +196,32 @@ final class ContentFilter {
             + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
             + "add(GEN);" + siteJs() + "}catch(e){}})();";
     }
+
+    /**
+     * Playback speed for any page with media on it, not just YouTube. The rate is applied to what is
+     * playing now and again to anything that starts later, so a video opened after the change still
+     * runs at the speed the user picked.
+     */
+    static String speedJs(double rate) {
+        String r = String.valueOf(rate);
+        return "(function(r){try{window.__cmgRate=r;"
+            + "var set=function(v){try{if(v&&Math.abs(v.playbackRate-r)>0.01)v.playbackRate=r}catch(e){}};"
+            + "if(!window.__cmgSpeedHook){window.__cmgSpeedHook=1;"
+            + "document.addEventListener('play',function(e){set(e.target)},true);"
+            + "document.addEventListener('loadedmetadata',function(e){set(e.target)},true);}"
+            + "var m=document.querySelectorAll('video,audio');for(var i=0;i<m.length;i++)set(m[i]);"
+            + "}catch(e){}})(" + r + ");";
+    }
+
+    /** True when the page is actually playing something, so the app knows whether to keep it alive. */
+    static final String MEDIA_PLAYING_JS =
+        "(function(){try{var m=document.querySelectorAll('video,audio');"
+        + "for(var i=0;i<m.length;i++){var v=m[i];if(!v.paused&&!v.ended&&v.readyState>=2)return '1';}"
+        + "}catch(e){}return '0';})()";
+
+    static final String MEDIA_PAUSE_JS =
+        "(function(){try{var m=document.querySelectorAll('video,audio');"
+        + "for(var i=0;i<m.length;i++){try{m[i].pause()}catch(e){}}}catch(e){}})()";
 
     /** YouTube, Facebook/Instagram and TikTok clean-up. The YouTube selectors come from Rules, so a
      *  signed rules update can fix YouTube breakage without a new build. */

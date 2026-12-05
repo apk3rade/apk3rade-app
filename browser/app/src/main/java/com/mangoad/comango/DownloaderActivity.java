@@ -117,8 +117,52 @@ public class DownloaderActivity extends Activity {
                     try { YoutubeDL.getInstance().updateYoutubeDL(c.getApplicationContext(), YoutubeDL.UpdateChannel.STABLE.INSTANCE); } catch (Throwable ignored) {}
                     c.getSharedPreferences("mb", Context.MODE_PRIVATE).edit().putLong("ytdl_checked", System.currentTimeMillis()).apply();
                 }
-            } catch (Throwable e) { engineFailed = true; engineError = String.valueOf(e.getMessage()); }
+            } catch (Throwable e) {
+                engineFailed = true;
+                engineError = describe(e);
+                android.util.Log.e("comango", "download engine failed to start", e);
+            }
         }).start();
+    }
+
+    /**
+     * A failure that says "null" tells nobody anything. This keeps the exception type and walks the
+     * cause chain, so a phone that fails shows something that can be acted on.
+     */
+    static String describe(Throwable e) {
+        if (e == null) return "خطأ غير معروف";
+        StringBuilder b = new StringBuilder(e.getClass().getSimpleName());
+        String m = e.getMessage();
+        if (m != null && !m.trim().isEmpty()) b.append(": ").append(m.trim());
+        Throwable c = e.getCause();
+        for (int i = 0; c != null && i < 4; i++) {
+            b.append(" ← ").append(c.getClass().getSimpleName());
+            String cm = c.getMessage();
+            if (cm != null && !cm.trim().isEmpty()) b.append(": ").append(cm.trim());
+            if (c == c.getCause()) break;
+            c = c.getCause();
+        }
+        return b.toString();
+    }
+
+    /** Sites the screen is meant for. A page address is refused before the engine is even touched. */
+    static final String[] VIDEO_HOSTS = {
+        "youtube.com", "youtu.be", "youtube-nocookie.com", "facebook.com", "fb.watch", "instagram.com",
+        "tiktok.com", "twitter.com", "x.com", "vimeo.com", "dailymotion.com", "twitch.tv",
+        "soundcloud.com", "reddit.com", "redd.it", "pinterest.com", "snapchat.com", "streamable.com",
+        "rumble.com", "bilibili.com", "ok.ru", "vk.com", "tumblr.com", "linkedin.com"
+    };
+
+    static boolean looksLikeVideo(String url) {
+        try {
+            String h = java.net.URI.create(url).getHost();
+            if (h == null) return false;
+            h = h.toLowerCase(Locale.US);
+            if (h.startsWith("www.")) h = h.substring(4);
+            if (h.startsWith("m.")) h = h.substring(2);
+            for (String v : VIDEO_HOSTS) if (h.equals(v) || h.endsWith("." + v)) return true;
+            return false;
+        } catch (Throwable t) { return false; }
     }
 
     /** yt-dlp's own updater is worth a check once a week, not on every visit to this screen. */
@@ -217,6 +261,10 @@ public class DownloaderActivity extends Activity {
         if (busy) return;
         final String url = extractUrl(link.getText().toString());
         if (url == null) { setStatus("اكتب رابط صحيح يبدأ بـ http"); return; }
+        if (!looksLikeVideo(url)) {
+            setStatus("الرابط ده مش رابط فيديو. الشاشة دي لتحميل فيديو من يوتيوب وفيسبوك وإنستجرام وتيك توك وغيرهم.\nالصق رابط الفيديو نفسه، مش صفحة الموقع.");
+            return;
+        }
         if (engineFailed) { setStatus("تعذر تشغيل محرك التحميل: " + engineError); return; }
         busy = true; info = null; choice = null; analyzedUrl = null;
         results.removeAllViews(); dlBtn.setVisibility(View.GONE);

@@ -7,6 +7,7 @@ import java.util.Set;
 
 final class AdBlock {
     private static final Set<String> HOSTS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> BUILTIN = ConcurrentHashMap.newKeySet();
     static {
         String[] h = ("doubleclick.net googlesyndication.com googleadservices.com adservice.google.com "
             + "pagead2.googlesyndication.com googletagservices.com google-analytics.com googletagmanager.com "
@@ -22,17 +23,22 @@ final class AdBlock {
             + "yandex.ru/ads an.yandex.ru adriver.ru adskeeper.com richpush.co push.house "
             + "onclickads.net onclkds.com tracking.onclickmax.com ad.doubleclick.net syndication.exdynsrv.com "
             + "a-ads.com coinzilla.com bidvertiser.com infolinks.com intellitxt.com").split(" ");
-        for (String s : h) HOSTS.add(s);
+        for (String s : h) BUILTIN.add(s);
+        HOSTS.addAll(BUILTIN);
     }
     static int size() { return HOSTS.size(); }
     static volatile boolean loadedHosts = false;
     static void load(final Context c) {
         if (loadedHosts) return; loadedHosts = true;
         new Thread(() -> {
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("hosts.txt")))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(Lists.open(c, "hosts.txt")))) {
                 String l; while ((l = r.readLine()) != null) { l = l.trim(); if (!l.isEmpty()) HOSTS.add(l); }
             } catch (Exception ignored) {}
         }).start();
+    }
+    /** Drops the loaded file list and reads it again, after a list pack update or a reset. */
+    static void reload(final Context c) {
+        HOSTS.clear(); HOSTS.addAll(BUILTIN); loadedHosts = false; load(c);
     }
     static volatile boolean hostsOn = true;
     static boolean blocked(String host) {

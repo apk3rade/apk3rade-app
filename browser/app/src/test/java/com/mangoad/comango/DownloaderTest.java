@@ -31,4 +31,29 @@ public class DownloaderTest {
         assertEquals("", DownloaderActivity.preferred(Arrays.asList(), "v:720"));
         assertEquals("", DownloaderActivity.preferred(null, "v:720"));
     }
+
+    /** A failure that prints "null" tells the user nothing; the message has to carry the cause. */
+    @Test public void engineFailuresAreReadable() {
+        assertEquals("خطأ غير معروف", DownloaderActivity.describe(null));
+        String plain = DownloaderActivity.describe(new RuntimeException("boom"));
+        assertTrue(plain.contains("RuntimeException") && plain.contains("boom"));
+        Exception nullMsg = new IllegalStateException(new java.io.IOException("no space left"));
+        String d = DownloaderActivity.describe(nullMsg);
+        assertTrue("names the type even with no message: " + d, d.contains("IllegalStateException"));
+        assertTrue("and walks to the cause: " + d, d.contains("IOException") && d.contains("no space left"));
+        assertFalse("never just the word null: " + d, d.equals("null"));
+    }
+
+    /** A page address is refused before the engine is started, not after it fails. */
+    @Test public void onlyVideoLinksReachTheEngine() {
+        assertTrue(DownloaderActivity.looksLikeVideo("https://www.youtube.com/watch?v=abc123"));
+        assertTrue(DownloaderActivity.looksLikeVideo("https://youtu.be/abc123"));
+        assertTrue(DownloaderActivity.looksLikeVideo("https://m.youtube.com/watch?v=abc123"));
+        assertTrue(DownloaderActivity.looksLikeVideo("https://www.facebook.com/watch/?v=1"));
+        assertTrue(DownloaderActivity.looksLikeVideo("https://vm.tiktok.com/xyz/"));
+        assertFalse("our own store page is not a video",
+            DownloaderActivity.looksLikeVideo("https://apk3rade.mangoad.online/extensions"));
+        assertFalse(DownloaderActivity.looksLikeVideo("https://example.com/page"));
+        assertFalse(DownloaderActivity.looksLikeVideo("not a url"));
+    }
 }

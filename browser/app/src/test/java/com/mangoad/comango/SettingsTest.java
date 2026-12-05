@@ -176,4 +176,33 @@ public class SettingsTest {
         }
         fail("restore switch not found");
     }
+
+    static void texts(View v, StringBuilder b) {
+        if (v instanceof TextView) b.append(((TextView) v).getText()).append('\n');
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) texts(g.getChildAt(i), b); }
+    }
+
+    /** The settings row used to hardcode 0.4.0 while the build was already past it. */
+    @Test public void theSettingsRowShowsTheRealVersion() {
+        MainActivity a = open();
+        a.showSettings();
+        StringBuilder b = new StringBuilder();
+        texts(a.overlay, b);
+        String s = b.toString();
+        assertTrue("settings row carries the version the package carries: " + s,
+            s.contains("الإصدار " + a.versionName() + " • التراخيص"));
+        assertFalse("no stale hardcoded version: " + s, s.contains("الإصدار 0.4.0"));
+    }
+
+    /** GPLv3 requires an offer of the source, and the offer has to say how and for how long. */
+    @Test public void theAboutScreenOffersTheSource() {
+        MainActivity a = open();
+        StringBuilder b = new StringBuilder();
+        texts(a.aboutView(), b);
+        String s = b.toString();
+        assertTrue("about shows the real version: " + s, s.contains("الإصدار " + a.versionName()));
+        assertTrue("the source offer is there: " + s, s.contains("الكود المصدري الكامل متاح مجانًا عند الطلب"));
+        assertTrue("the offer names its term: " + s, s.contains("٣ سنوات من تاريخ الإصدار"));
+    }
+
 }

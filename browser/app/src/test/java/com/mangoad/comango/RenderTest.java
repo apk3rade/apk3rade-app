@@ -281,7 +281,27 @@ public class RenderTest {
             MainActivity b = open(dk, 1f);
             FrameLayout f = new FrameLayout(b); f.setBackgroundColor(Ds.bg()); f.setPadding(24, 24, 24, 24);
             f.addView(b.aboutView(), new FrameLayout.LayoutParams(-1, -2));
-            save(shot(f, W, 1200), "about-" + (dk ? "dark" : "light"));
+            save(shot(f, W, 1900), "about-" + (dk ? "dark" : "light"));
+        }
+
+        // shields panel: working, and switched off for the site
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity b = open(dk, 1f);
+            Lists.reset(b); // another test may have left a downloaded pack behind; render the shipped state
+            MainActivity.Tab t = b.newTab("https://news.example/story", false);
+            t.url = "https://news.example/story"; b.cur = t; b.resetPageCount(t);
+            for (int i = 0; i < 12; i++) b.noteBlocked(t);
+            b.showShields();
+            save(shot(b.overlay, W, 1750), "shields-" + (dk ? "dark" : "light"));
+        }
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity b = open(dk, 1f);
+            Lists.reset(b);
+            MainActivity.Tab t = b.newTab("https://broken.example/page", false);
+            t.url = "https://broken.example/page"; b.cur = t;
+            b.shieldsOff.add("broken.example");
+            b.showShields();
+            save(shot(b.overlay, W, 1750), "shields-off-" + (dk ? "dark" : "light"));
         }
 
         // video downloader screen
@@ -653,4 +673,51 @@ public class RenderTest {
         save(bmp, "tabs-switcher");
     }
 
+    /** The menu entry that adds a site to the home screen, and the one line that explains what it does. */
+    @Test public void shortcutRenders() throws Exception {
+        if (System.getProperty("render") == null) return;
+        Ds.noAnim = true; Ds.variant = 2; Ds.pal = 3; Ds.mark = 4;
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity c = open(dk, 1f);
+            FrameLayout f = new FrameLayout(c); f.setBackgroundColor(dk ? 0xFF101014 : 0xFFEDF1F6);
+            f.addView(c.menuView(() -> {}), new FrameLayout.LayoutParams(1020, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+            ((FrameLayout.LayoutParams) f.getChildAt(0).getLayoutParams()).setMargins(0, 0, 0, 40);
+            save(shot(f, W, 1500), "menu-shortcut-" + (dk ? "dark" : "light"));
+        }
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity a = open(dk, 1f);
+            android.app.AlertDialog d = new Dlg(a)
+                .setTitle(MainActivity.SHORTCUT_HINT_TITLE)
+                .setMessage(MainActivity.SHORTCUT_HINT_BODY)
+                .setPositiveButton("تمام", null)
+                .show();
+            save(shotWrapOn(d.getWindow().getDecorView(), Ds.bg(), W, 900), "shortcut-hint-" + (dk ? "dark" : "light"));
+            d.dismiss();
+        }
+    }
+
+    /** The tools panel, and the strip that tells you a page is showing a translation. */
+    @Test public void toolsRenders() throws Exception {
+        if (System.getProperty("render") == null) return;
+        Ds.noAnim = true; Ds.variant = 2; Ds.pal = 3; Ds.mark = 4;
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity a = open(dk, 1f);
+            MainActivity.Tab t = a.newTab("https://news.example/story", false);
+            t.url = "https://news.example/story"; t.title = "خبر اليوم"; t.blockedPage = 14;
+            a.cur = t;
+            a.showTools();
+            save(shot(a.overlay, W, 2160), "tools-" + (dk ? "dark" : "light"));
+        }
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity a = open(dk, 1f);
+            MainActivity.Tab t = a.newTab("https://news.example/story", false);
+            t.originalUrl = "https://news.example/story";
+            t.url = MainActivity.translateUrl(t.originalUrl, "ar");
+            t.title = "خبر اليوم";
+            a.cur = t;
+            a.urlBox.clearFocus();
+            a.showUrl(t);
+            save(shot(a.root, W, H), "translated-bar-" + (dk ? "dark" : "light"));
+        }
+    }
 }
