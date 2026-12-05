@@ -1,0 +1,26 @@
+name: Mango Gallery test pre-release
+on:
+  push:
+    branches: [mangog-test]
+    paths: ['mangog/prerelease.txt']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: mangog-signed
+      - name: Verify signer and publish a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: "BF:3C:A9:C5:B6:39:72:52:E2:5D:11:3E:B0:34:18:61:28:B6:41:6E:07:FF:C0:73:EA:8E:B9:5A:E7:6E:BC:33"
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          F=mango_gallery_lite_1.1.0_test.apk
+          GOT=$("$BT/apksigner" verify --print-certs "$F" | grep 'SHA-256' | head -1 | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          [ "$GOT" = "$EXPECTED" ] || { echo "Fingerprint mismatch"; exit 1; }
+          sha256sum "$F"
+          gh release create mangog-lite-v1.1.0-test --repo "$GITHUB_REPOSITORY" --prerelease --target main --title "Mango Gallery Lite 1.1.0 (test build)" --notes "Test build for installing and trying. Not the store release." "$F"
