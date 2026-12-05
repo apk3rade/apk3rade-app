@@ -51,6 +51,7 @@ public class ListsTest {
 
     static Context fresh() {
         Context c = RuntimeEnvironment.getApplication();
+        Lists.joinCheck(10000);   // a check from the previous test cannot land in this one's state
         Lists.reset(c);
         Lists.base = Lists.BASE;
         AdBlock.hostsOn = true;
@@ -144,7 +145,7 @@ public class ListsTest {
         byte[] mf = res("lists-pack/manifest.css");
         Lists.base = serve(fixture(mf, Base64.getEncoder().encode(sign(attacker.getPrivate(), mf))));
         Lists.check(c, otherKey(), true, null);
-        Thread.sleep(1500);
+        Lists.joinCheck(10000);
         assertEquals("a pack signed by someone else never applies", 0, Lists.version);
         assertTrue(Lists.status.contains("مرفوض"));
         assertNull(Lists.file(c, "easylist.txt"));
@@ -161,10 +162,12 @@ public class ListsTest {
         served.put("hosts.css", evil);
         Lists.base = serve(served);
         Lists.check(c, good.getPublic(), true, null);
-        Thread.sleep(1500);
+        Lists.joinCheck(10000);
         assertEquals("a swapped file is refused", 0, Lists.version);
         assertTrue(Lists.status.contains("مرفوض"));
     }
+
+    @org.junit.After public void noCheckOutlivesTheTest() { Lists.joinCheck(10000); }
 
     static PublicKey otherKey() throws Exception { return key().getPublic(); }
 
@@ -177,7 +180,7 @@ public class ListsTest {
         served.remove("easyprivacy.css");
         Lists.base = serve(served);
         Lists.check(c, good.getPublic(), true, null);
-        Thread.sleep(1800);
+        Lists.joinCheck(10000);
         assertEquals("all three lists have to arrive", 0, Lists.version);
         assertNull(Lists.file(c, "easylist.txt"));
     }
@@ -215,7 +218,7 @@ public class ListsTest {
         Lists.status = "";
         Lists.base = "http://127.0.0.1:1/";
         Lists.check(c, pub, false, null);
-        Thread.sleep(800);
+        Lists.joinCheck(10000);
         assertEquals("the pack is untouched", v, Lists.version);
         assertEquals("the quiet check never reports anything", "", Lists.status);
     }

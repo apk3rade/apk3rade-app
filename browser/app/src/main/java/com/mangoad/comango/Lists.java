@@ -116,8 +116,18 @@ final class Lists {
      * Checks the store for a newer pack. Runs on its own thread; done is posted on the main thread
      * and only runs when the active lists actually changed.
      */
+    /** The check that is running now, so a caller can wait for it to finish instead of guessing. */
+    static volatile Thread lastCheck;
+
+    /** Waits for the check started last to finish. Bounded: a stuck network call never hangs the caller. */
+    static void joinCheck(long ms) {
+        Thread t = lastCheck;
+        if (t == null) return;
+        try { t.join(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
     static void check(final Context c, final PublicKey key, final boolean force, final Runnable done) {
-        new Thread(() -> {
+        Thread th = new Thread(() -> {
             boolean changed = false;
             String st = "";
             try {
@@ -165,7 +175,9 @@ final class Lists {
                 if (!st.isEmpty()) status = st;
             }
             if (changed && done != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
-        }, "lists-sync").start();
+        }, "lists-sync");
+        lastCheck = th;
+        th.start();
     }
 
     private static void mark(Context c) {
