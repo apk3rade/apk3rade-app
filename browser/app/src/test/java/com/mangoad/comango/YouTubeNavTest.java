@@ -41,6 +41,13 @@ public class YouTubeNavTest {
         assertFalse(MainActivity.isYtNavHere(null, 0));
     }
 
+    @Test public void theShortsSwitchTakesItsSlotWithIt() throws Exception {
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+            "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
+        assertTrue("the Shorts slot follows the Shorts switch", src.contains("ytNavItems.get(1).setVisibility"));
+        assertTrue(src.contains("noreels"));
+    }
+
     @Test public void ourTopBarSearchesYouTubeAndOpensTheAccount() {
         String js = ContentFilter.script(new HashSet<String>(), false);
         assertTrue("the page header is hidden in the same change that adds ours", js.contains("ytm-header"));

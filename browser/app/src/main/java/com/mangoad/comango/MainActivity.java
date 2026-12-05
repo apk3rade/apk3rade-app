@@ -107,6 +107,9 @@ public class MainActivity extends Activity {
     LinearLayout ytBar;
     LinearLayout ytNav;
     LinearLayout ytTop;
+    long sleepAt;              // ms, 0 when no timer
+    boolean sleepAtEnd;        // close when the video ends
+    boolean sleepDone;
     EditText ytSearchBox;
     final java.util.List<View> ytNavItems = new java.util.ArrayList<>();
     TextView ytSpeed;
@@ -211,6 +214,10 @@ public class MainActivity extends Activity {
             try {
                 cur.wv.evaluateJavascript(ContentFilter.MEDIA_PLAYING_JS, v -> mediaPlaying = v != null && v.contains("1"));
             } catch (Throwable ignored) {}
+            if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { sleepStop("خلص وقت النوم، التطبيق اتقفل."); return; }
+            if (sleepAtEnd) {
+                try { cur.wv.evaluateJavascript(ContentFilter.MEDIA_ENDED_JS, v -> { if (v != null && v.contains("1")) sleepStop("الفيديو خلص، التطبيق اتقفل."); }); } catch (Throwable ignored) {}
+            }
             ui.postDelayed(this, 1500);
         }
     };
@@ -711,6 +718,8 @@ public class MainActivity extends Activity {
         if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
         if (!on && ytSearchBox != null && ytSearchBox.getVisibility() == View.VISIBLE) { ytSearchBox.setText(""); ytSearchBox.setVisibility(View.GONE); }
         if (!on || ytNavItems.size() < YT_NAV.length) return;
+        // the Shorts switch takes the Shorts slot with it, so the bar does not offer a door to a room we emptied
+        ytNavItems.get(1).setVisibility(store.flag("noreels", false) ? View.GONE : View.VISIBLE);
         for (int i = 0; i < YT_NAV.length; i++) {
             boolean here = isYtNavHere(u, i);
             android.view.ViewGroup it = (android.view.ViewGroup) ytNavItems.get(i);
@@ -1918,7 +1927,7 @@ public class MainActivity extends Activity {
             Object[][] its = {{R.drawable.ic_add, "تبويب جديد", 0}, {R.drawable.ic_incognito, "تبويب خفي", 1}, {R.drawable.ic_bookmark, "العلامات", 2}, {R.drawable.ic_history, "السجل", 3},
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
-                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}};
+                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -2096,7 +2105,46 @@ public class MainActivity extends Activity {
             case 10: savePdf(); break;
             case 11: addToHome(); break;
             case 12: showTools(); break;
+            case 13: sleepDialog(); break;
         }
+    }
+
+    /**
+     * Sleep mode: the sound keeps going with the screen off, and when the video ends or the timer
+     * runs out the app closes itself - playback stopped, service stopped, task removed from recents.
+     */
+    void sleepDialog() {
+        final String[] items = {"لما الفيديو يخلص", "بعد 15 دقيقة", "بعد 30 دقيقة", "بعد 45 دقيقة", "بعد 60 دقيقة", "إلغاء مؤقت النوم"};
+        dlg().setTitle("مؤقت النوم")
+            .setItems(items, (d, w) -> {
+                if (w == 0) startSleep(0, true);
+                else if (w == 5) { sleepAt = 0; sleepAtEnd = false; toast("مؤقت النوم اتلغى"); }
+                else startSleep(new int[]{0, 15, 30, 45, 60}[w], false);
+            })
+            .setNegativeButton("إغلاق", null).show();
+    }
+
+    void startSleep(int minutes, boolean atEnd) {
+        sleepDone = false;
+        sleepAtEnd = atEnd;
+        sleepAt = minutes > 0 ? System.currentTimeMillis() + minutes * 60000L : 0;
+        if (!bgAudio) {
+            bgAudio = true; store.setFlag("bg_audio", true);
+            startPlayback(); ui.removeCallbacks(mediaPoll); ui.post(mediaPoll); updateYtBar();
+        }
+        toast(atEnd ? "الصوت هيكمّل، ولما الفيديو يخلص التطبيق هيقفل" : "هيقفل بعد " + minutes + " دقيقة، والصوت شغال");
+    }
+
+    void sleepStop(String why) {
+        if (sleepDone) return;
+        sleepDone = true;
+        sleepAt = 0; sleepAtEnd = false;
+        ui.removeCallbacks(mediaPoll);
+        try { toast(why); } catch (Throwable ignored) {}
+        stopPlayback();
+        try { stopService(new Intent(this, PlaybackService.class)); } catch (Throwable ignored) {}
+        try { stopService(new Intent(this, DownloadService.class)); } catch (Throwable ignored) {}
+        try { finishAndRemoveTask(); } catch (Throwable ignored) { finish(); }
     }
 
     void showMenu() {

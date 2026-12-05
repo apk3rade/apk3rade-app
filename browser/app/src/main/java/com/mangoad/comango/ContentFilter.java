@@ -253,6 +253,12 @@ final class ContentFilter {
         + "for(var i=0;i<m.length;i++){var v=m[i];if(!v.paused&&!v.ended&&v.readyState>=2)return '1';}"
         + "}catch(e){}return '0';})()";
 
+    /** True when the video that is open has played to its end, which is what ends a sleep session. */
+    static final String MEDIA_ENDED_JS =
+        "(function(){try{var m=document.querySelectorAll('video');"
+        + "for(var i=0;i<m.length;i++){var v=m[i];if(v.ended)return '1';}"
+        + "}catch(e){}return '0';})()";
+
     static final String MEDIA_PAUSE_JS =
         "(function(){try{var m=document.querySelectorAll('video,audio');"
         + "for(var i=0;i<m.length;i++){try{m[i].pause()}catch(e){}}}catch(e){}})()";
