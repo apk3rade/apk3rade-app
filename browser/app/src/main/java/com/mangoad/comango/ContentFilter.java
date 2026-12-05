@@ -229,10 +229,22 @@ final class ContentFilter {
      */
     static final String[] APP_PROMO_LABELS = {
         "تشغيل في التطبيق", "فتح في التطبيق", "فتح التطبيق", "متابعة في التطبيق",
-        "افتح تطبيق يوتيوب", "افتح يوتيوب", "فتح تطبيق يوتيوب", "تشغيل في يوتيوب",
+        "افتح تطبيق يوتيوب", "افتح تطبيق YouTube", "افتح يوتيوب", "فتح تطبيق يوتيوب", "تشغيل في يوتيوب",
+        "المشاهدة في تطبيق YouTube", "المشاهدة في تطبيق يوتيوب", "المشاهدة في التطبيق",
+        "شاهد في تطبيق YouTube", "شاهد في التطبيق", "احصل على التطبيق", "تثبيت التطبيق",
         "Open in app", "Open app", "Use the app", "Continue in app", "Open YouTube app",
         "Open the YouTube app", "Open in YouTube", "Use the YouTube app",
+        "Watch in the YouTube app", "Watch in app", "Watch in YouTube", "Get the app", "Install the app",
         "Ouvrir dans l'app", "Abrir en la aplicación", "Uygulamada aç"
+    };
+
+    /**
+     * The headline of the modal that pushes the official app - the one that opens over Shorts with a
+     * "watch in the YouTube app" button. It is only matched inside a dialog container, so the same
+     * words inside a video title are left alone.
+     */
+    static final String[] APP_PROMO_TITLES = {
+        "الحصول على أفضل تجربة", "Get the best experience", "Get the best YouTube experience"
     };
 
     /**
@@ -245,18 +257,27 @@ final class ContentFilter {
         StringBuilder a = new StringBuilder("[");
         for (int i = 0; i < APP_PROMO_LABELS.length; i++) { if (i > 0) a.append(','); a.append('"').append(js(APP_PROMO_LABELS[i])).append('"'); }
         a.append(']');
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < APP_PROMO_TITLES.length; i++) { if (i > 0) b.append(','); b.append('"').append(js(APP_PROMO_TITLES[i])).append('"'); }
+        b.append(']');
         return "var APL=" + a + ",APP=new RegExp('^('+APL.join('|')+')$','i');"
+            + "var DTL=" + b + ",DT=new RegExp('('+DTL.join('|')+')','i');"
             + "var apHide=function(e){try{e.style.setProperty('display','none','important')}catch(x){}};"
-            + "var apScan=function(){var n=document.querySelectorAll('a,button,div[role=\"button\"],ytm-button-renderer');"
+            // a hidden modal still holds the page's scroll lock, so the page is handed back its scroll
+            + "var apFree=function(){try{document.documentElement.style.removeProperty('overflow');document.body.style.removeProperty('overflow')}catch(x){}};"
+            + "var apScan=function(){var hid=0;"
+            + "var n=document.querySelectorAll('a,button,div[role=\"button\"],ytm-button-renderer');"
             + "for(var i=0;i<n.length;i++){var e=n[i];if(e.__cmgap)continue;var t=(e.textContent||'').trim();"
             + "if(t.length>32||!APP.test(t))continue;e.__cmgap=1;"
             + "var p=null;try{p=e.closest('ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"],tp-yt-paper-dialog,ytd-popup-container,ytm-popup-container,[role=\"dialog\"]')}catch(x){}"
-            + "if(p){apHide(p);"
+            + "if(p){apHide(p);hid=1;continue;}"
+            + "var q=e.parentElement;if(q&&(q.textContent||'').trim().length<48)apHide(q);else apHide(e);}"
+            + "var dl=document.querySelectorAll('tp-yt-paper-dialog,ytd-popup-container,ytm-popup-container,[role=\"dialog\"]');"
+            + "for(var d=0;d<dl.length;d++){var x=dl[d];if(x.__cmgapd)continue;if(!DT.test((x.textContent||'').trim()))continue;x.__cmgapd=1;apHide(x);hid=1;}"
             // a dialog leaves its backdrop behind: a dimmed page with nothing on it looks like a bug
-            + "var bd=document.querySelectorAll('tp-yt-iron-overlay-backdrop,iron-overlay-backdrop,.ytp-popup-backdrop');"
-            + "for(var b=0;b<bd.length;b++)apHide(bd[b]);continue;}"
-            + "var q=e.parentElement;if(q&&(q.textContent||'').trim().length<48)apHide(q);else apHide(e);}};"
-            + "try{window.__cmgAppPromoScan=apScan}catch(x){}"
+            + "if(hid){var bd=document.querySelectorAll('tp-yt-iron-overlay-backdrop,iron-overlay-backdrop,.ytp-popup-backdrop');"
+            + "for(var k=0;k<bd.length;k++)apHide(bd[k]);apFree();}"
+            + "};try{window.__cmgAppPromoScan=apScan}catch(x){}"
             + "apScan();setInterval(apScan,900);";
     }
 

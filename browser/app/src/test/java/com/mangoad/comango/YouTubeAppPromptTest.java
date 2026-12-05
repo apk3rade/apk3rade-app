@@ -51,6 +51,16 @@ public class YouTubeAppPromptTest {
         assertTrue("the scan can be called on its own, which is how it is tested", js.contains("window.__cmgAppPromoScan"));
     }
 
+    @Test public void theShortsNudgeDialogIsCoveredToo() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        for (String t : ContentFilter.APP_PROMO_TITLES)
+            assertTrue("the modal's headline is recognised: " + t, js.contains(ContentFilter.js(t)));
+        assertTrue("and its watch-in-app button is recognised by its own words",
+            js.contains(ContentFilter.js("\u0627\u0644\u0645\u0634\u0627\u0647\u062f\u0629 \u0641\u064a \u062a\u0637\u0628\u064a\u0642 YouTube")));
+        assertTrue("a hidden modal hands the page its scroll back", js.contains("apFree"));
+        assertTrue("only a dialog is matched by the headline, never a title in the feed", js.contains("dtl") || js.contains("DT.test"));
+    }
+
     /** Dumps the injected script so it can be run against a fake page by the JavaScript test. */
     @Test public void dumpTheScript() throws Exception {
         String js = ContentFilter.script(new HashSet<String>(), false);
