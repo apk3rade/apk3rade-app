@@ -224,7 +224,19 @@ final class ContentFilter {
      * would take the search entry with it.
      */
     static String ytChromeJs() {
-        return "(function(){try{var yc='ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}';"
+        return "(function(){try{var yc='ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}'"
+            // the page keeps 48px of padding at the top to clear the header we just hid: that strip is
+            // the empty band under our own bar, so it goes too and the chips row moves up under it
+            + "+'ytm-app{padding-top:0!important}'"
+            // the page lays out wider than the screen in places (the tab row measured 424px in a
+            // 412px viewport), which is what makes a WebView shrink the whole page to fit: clamp it
+            + "+'html,body{overflow-x:hidden!important;max-width:100%!important}'"
+            // edge to edge: the web keeps an 8px gutter the app does not have
+            + "+'ytm-app,ytm-browse,ytm-tab-renderer,.rich-grid-renderer-contents{padding-left:0!important;padding-right:0!important}'"
+            // the chips row is fixed 48px down, which leaves a strip of scrolling video showing above
+            // it: pinned at the top it sits straight under our bar, the way the app's does
+            + "+'ytm-feed-filter-chip-bar-renderer{top:0!important}'"
+            + "+'ytm-rich-item-renderer{--ytm-rich-item-margin:0px!important}';"
             + "var add=function(){try{if(document.getElementById('cmg-ytchrome'))return;"
             + "var s=document.createElement('style');s.id='cmg-ytchrome';s.textContent=yc;"
             + "(document.head||document.documentElement).appendChild(s)}catch(x){}};"

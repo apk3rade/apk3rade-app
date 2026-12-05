@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
     LinearLayout ytNav;
     LinearLayout ytTop;
     boolean ytMode;            // opened from the YouTube Comango icon: no browser bar, no tabs
+    boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
     boolean sleepDone;
@@ -281,7 +282,9 @@ public class MainActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean in, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(in, c);
         if (topBar == null) return;
+        inPip = in;
         topBar.setVisibility(in ? View.GONE : View.VISIBLE);
+        if (!in) updateYtNav();
         if (in) { if (ytBar != null) ytBar.setVisibility(View.GONE); } else updateYtBar();
         if (shieldBar != null) shieldBar.setVisibility(in ? View.GONE : (adblock && cur != null && shieldsOff.contains(hostOf(cur.url)) ? View.VISIBLE : View.GONE));
         if (findBar != null && in) findBar.setVisibility(View.GONE);
@@ -393,6 +396,7 @@ public class MainActivity extends Activity {
         ytTop.addView(ytSearchBox, new LinearLayout.LayoutParams(0, -2, 1));
         ytTop.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         ytTop.addView(iconBtn(R.drawable.ic_person, Ds.text(), 44, 10, v -> { if (cur != null) cur.wv.loadUrl(YT_ACCOUNT); }));
+        ytTop.addView(iconBtn(R.drawable.ic_more, Ds.text(), 44, 10, v -> showMenu()));
         root.addView(ytTop, new LinearLayout.LayoutParams(-1, -2));
         // --- progress ---
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -736,6 +740,9 @@ public class MainActivity extends Activity {
         boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
         ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
         if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
+        // on YouTube the browser bar is not on screen at all: no address pill, no shield, no tabs.
+        // It comes back the moment the page is not YouTube, so leaving is never a trap.
+        if (topBar != null && !inPip) topBar.setVisibility(on ? View.GONE : View.VISIBLE);
         if (!on && ytSearchBox != null && ytSearchBox.getVisibility() == View.VISIBLE) { ytSearchBox.setText(""); ytSearchBox.setVisibility(View.GONE); }
         if (!on || ytNavItems.size() < YT_NAV.length) return;
         // the Shorts switch takes the Shorts slot with it, so the bar does not offer a door to a room we emptied
@@ -1961,7 +1968,8 @@ public class MainActivity extends Activity {
             Object[][] its = {{R.drawable.ic_add, "تبويب جديد", 0}, {R.drawable.ic_incognito, "تبويب خفي", 1}, {R.drawable.ic_bookmark, "العلامات", 2}, {R.drawable.ic_history, "السجل", 3},
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
-                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14}};
+                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14},
+                {R.drawable.ic_search, "شريط العنوان", 15}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -1987,6 +1995,7 @@ public class MainActivity extends Activity {
             {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ كـ PDF", 10},
             {R.drawable.ic_home, "أضف الشاشة الرئيسية", 11},
             {R.drawable.ic_translate, "الأدوات", 12},
+            {R.drawable.ic_search, "شريط العنوان", 15},
             {R.drawable.ic_settings, "الإعدادات", 8}};
         for (final Object[] it : items) {
             View r = row((Integer) it[0], (String) it[1], null, v -> { dismiss.run(); menuAction((Integer) it[2]); });
@@ -2124,6 +2133,15 @@ public class MainActivity extends Activity {
         dlg().setTitle(SHORTCUT_HINT_TITLE).setMessage(SHORTCUT_HINT_BODY).setPositiveButton("تمام", null).show();
     }
 
+    /** Brings the browser bar back for a moment so a URL can be typed from a page that hides it. */
+    void showAddressBar() {
+        if (topBar != null) topBar.setVisibility(View.VISIBLE);
+        if (urlBox == null) return;
+        urlBox.requestFocus();
+        urlBox.selectAll();
+        try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(urlBox, 0); } catch (Throwable ignored) {}
+    }
+
     void menuAction(int id) {
         switch (id) {
             case 0: newTab(HOME, false); break;
@@ -2141,6 +2159,7 @@ public class MainActivity extends Activity {
             case 12: showTools(); break;
             case 13: sleepDialog(); break;
             case 14: maybeYtInstallPrompt(true); break;
+            case 15: showAddressBar(); break;
         }
     }
 

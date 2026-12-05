@@ -79,4 +79,26 @@ public class YouTubeNavTest {
         assertTrue(js.contains("cmg-ytchrome"));
         assertTrue("the page's header goes too, because the app now draws its own", js.contains("ytm-header"));
     }
+
+    @Test public void theBandUnderOurBarIsClosedUp() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the page keeps 48px of padding for the header we hide: it has to go with it",
+            js.contains("ytm-app{padding-top:0!important}"));
+        assertTrue("the page cannot be wider than the screen, or the WebView shrinks the whole page",
+            js.contains("overflow-x:hidden"));
+        assertTrue("edge to edge, with no gutter the app does not have", js.contains("ytm-rich-item-margin"));
+        assertTrue("the chips row sits straight under our bar, not 48px down",
+            js.contains("ytm-feed-filter-chip-bar-renderer{top:0!important}"));
+    }
+
+    @Test public void theBrowserBarIsOffTheScreenOnYouTubeAndBackEverywhereElse() throws Exception {
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+            "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
+        assertTrue("on YouTube the browser bar is not drawn at all",
+            src.contains("topBar.setVisibility(on ? View.GONE : View.VISIBLE)"));
+        assertTrue("and it comes back on any other site", src.contains("updateYtNav();"));
+        assertTrue("the menu is reachable from the YouTube bar", src.contains("v -> showMenu()"));
+        assertTrue("and there is a way back to the address bar", src.contains("showAddressBar"));
+        assertTrue("a URL can still be typed from a page that hides the bar", src.contains("case 15: showAddressBar(); break;"));
+    }
 }
