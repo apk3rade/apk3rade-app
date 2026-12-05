@@ -41,16 +41,24 @@ public class DownloadService extends Service {
         nm.notify(7, build(text, per1000, ongoing));
     }
 
-    Notification build(String text, int per1000, boolean ongoing) {
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(R.drawable.ic_wolf_notify).setContentTitle("كومانجو").setContentText(text).setOngoing(ongoing);
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, DownloaderActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+    Notification build(String text, int per1000, boolean ongoing) { return buildNotification(this, text, per1000, ongoing); }
+
+    /**
+     * The progress notification. Static and context-takeable so a test can build it: the cancel action's
+     * icon must never be null, because Notification.Action.Builder rejects that and the foreground
+     * service would die before the download started.
+     */
+    static Notification buildNotification(android.content.Context ctx, String text, int per1000, boolean ongoing) {
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CH) : new Notification.Builder(ctx);
+        b.setSmallIcon(R.drawable.ic_wolf_notify).setContentTitle("Comango").setContentText(text).setOngoing(ongoing);
+        PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, DownloaderActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         b.setContentIntent(open);
         if (ongoing) {
             b.setProgress(1000, per1000, per1000 <= 0);
-            PendingIntent c = PendingIntent.getService(this, 1, new Intent(this, DownloadService.class).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE);
-            b.addAction(new Notification.Action.Builder(null, "إلغاء", c).build());
-        } else b.setSmallIcon(R.drawable.ic_wolf_notify).setAutoCancel(true);
+            PendingIntent c = PendingIntent.getService(ctx, 1, new Intent(ctx, DownloadService.class).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE);
+            b.addAction(new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_close), "إلغاء", c).build());
+        } else b.setAutoCancel(true);
         return b.build();
     }
 
@@ -80,8 +88,10 @@ public class DownloadService extends Service {
     void run(String url, String ch) {
         String result;
         try {
-            File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Comango");
-            dir.mkdirs();
+            File ext = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (ext == null) throw new IOException("التخزين الخارجي مش متاح على الجهاز");
+            File dir = new File(ext, "Comango");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("مش قادر أعمل مجلد التحميل");
             File[] old = dir.listFiles();
             if (old != null) for (File f : old) f.delete();
             processId = "dl" + System.currentTimeMillis();
@@ -144,6 +154,8 @@ public class DownloadService extends Service {
             if (u == null) throw new IOException("تعذر الحفظ في التنزيلات");
             try (OutputStream o = getContentResolver().openOutputStream(u); InputStream i = new FileInputStream(f)) { copy(i, o); }
         } else {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                throw new IOException("صلاحية التخزين مش ممنوحة: الإعدادات ← التطبيقات ← Comango ← الأذونات");
             File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Comango"); d.mkdirs();
             try (OutputStream o = new FileOutputStream(new File(d, name)); InputStream i = new FileInputStream(f)) { copy(i, o); }
             android.media.MediaScannerConnection.scanFile(this, new String[]{new File(d, name).getAbsolutePath()}, null, null);

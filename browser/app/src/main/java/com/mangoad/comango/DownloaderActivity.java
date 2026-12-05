@@ -163,6 +163,14 @@ public class DownloaderActivity extends Activity {
         analyzeBtn.setOnClickListener(v -> analyze());
         col.addView(analyzeBtn);
         status = tv("", 14, fg); status.setPadding(0, dp(12), 0, dp(4));
+        // Long press the status line to copy it: the exact text is what we need when a download fails.
+        status.setOnLongClickListener(v -> {
+            String t = String.valueOf(status.getText());
+            if (t.trim().isEmpty()) return false;
+            try { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("comango", t)); } catch (Throwable ignored) {}
+            android.widget.Toast.makeText(this, "اتنسخ. ابعتهولنا ونعرف المشكلة", android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        });
         col.addView(status);
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL);
         col.addView(results);
@@ -391,6 +399,9 @@ public class DownloaderActivity extends Activity {
     }
 
     void start(String url) {
+        // Android 9 and older cannot write into public Downloads without this
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
         Intent i = new Intent(this, DownloadService.class).putExtra("url", url).putExtra("choice", choice);

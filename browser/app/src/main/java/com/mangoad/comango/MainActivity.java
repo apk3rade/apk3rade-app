@@ -115,6 +115,17 @@ public class MainActivity extends Activity {
         reloadLists();
         // signed YouTube rules: once a day, quietly, and only rebuild the tabs if something changed
         Rules.check(this, Rules.storeKey(this), false, () -> runOnUiThread(() -> reinstallAll()));
+        dlReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id >= 0) reportDownload(id, dlNames.remove(id));
+            }
+        };
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(dlReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(dlReceiver, f);
+        } catch (Throwable ignored) {}
         Uri data = getIntent().getData();
         List<String[]> session = store.flag("restore", true) ? store.list("session") : new ArrayList<String[]>();
         if (data != null) newTab(data.toString(), false);
@@ -130,6 +141,11 @@ public class MainActivity extends Activity {
     void resolveDark() {
         boolean sys = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         Ds.dark = theme == 2 || (theme == 0 && sys);
+    }
+
+    @Override protected void onDestroy() {
+        try { if (dlReceiver != null) unregisterReceiver(dlReceiver); } catch (Throwable ignored) {}
+        super.onDestroy();
     }
 
     @Override protected void onPause() { super.onPause(); CookieManager.getInstance().flush(); if (cur != null) cur.wv.onPause(); saveSession(); }
@@ -1381,6 +1397,9 @@ public class MainActivity extends Activity {
     static final String IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
     Runnable overlayBack;
     Ext ext;
+    /** DownloadManager ids of the downloads started in this session, so a failure can name the file. */
+    final Map<Long, String> dlNames = new HashMap<>();
+    android.content.BroadcastReceiver dlReceiver;
 
     Dlg dlg() { return new Dlg(this); }
 
@@ -1968,20 +1987,91 @@ public class MainActivity extends Activity {
     void closeFind() { findBar.setVisibility(View.GONE); if (cur != null) cur.wv.clearMatches(); }
 
     // ================= downloads (system DownloadManager for plain files) =================
+    /** Entry point for every plain-file download. Asks for the permissions a real phone needs, then queues it. */
     void download(String url, String ua, String cd, String mime) {
+        if (url == null) return;
+        String low = url.toLowerCase(java.util.Locale.US);
+        if (!low.startsWith("http://") && !low.startsWith("https://")) {
+            toast(low.startsWith("data:") || low.startsWith("blob:")
+                ? "النوع ده من الملفات مش بيتحمّل من المتصفح (data/blob). افتح الصفحة الأصلية وجرب تاني"
+                : "التحميل من روابط الويب بس");
+            return;
+        }
+        List<String> need = new ArrayList<>();
+        // Android 13+ hides DownloadManager's notification without this, so the download looks like nothing happened
+        if (Build.VERSION.SDK_INT >= 33) need.add(android.Manifest.permission.POST_NOTIFICATIONS);
+        // Android 9 and older still need the write permission for a public Downloads file
+        if (Build.VERSION.SDK_INT < 29) need.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        final Runnable go = () -> enqueueDownload(url, ua, cd, mime);
+        if (need.isEmpty()) go.run(); else needAndroidPerm(need.toArray(new String[0]), go, go);
+    }
+
+    /** Downloads/<folder>/<name> with -1, -2 … added, so downloading the same file twice cannot collide. */
+    String downloadPath(String name) {
+        String fd = store.sp.getString("dlfolder", "");
+        if (fd == null) fd = "";
+        fd = fd.replaceAll("^/+|/+$", "").replace("..", "");
+        String base = name, ext = "";
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && dot < name.length() - 1) { base = name.substring(0, dot); ext = name.substring(dot); }
+        String rel = fd.isEmpty() ? name : fd + "/" + name;
+        java.io.File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        for (int i = 1; i < 100 && new java.io.File(pub, rel).exists(); i++) rel = (fd.isEmpty() ? "" : fd + "/") + base + "-" + i + ext;
+        return rel;
+    }
+
+    void enqueueDownload(String url, String ua, String cd, String mime) {
         try {
-            String name = URLUtil.guessFileName(url, cd, mime);
+            String rel = downloadPath(URLUtil.guessFileName(url, cd, mime));
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-            r.setMimeType(mime);
-            r.addRequestHeader("User-Agent", ua);
+            if (mime != null && !mime.isEmpty()) r.setMimeType(mime);
+            if (ua != null && !ua.isEmpty()) r.addRequestHeader("User-Agent", ua);
             String ck = CookieManager.getInstance().getCookie(url);
             if (ck != null) r.addRequestHeader("Cookie", ck);
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            String fd = store.sp.getString("dlfolder", "");
             if (store.flag("wifionly", false)) r.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI);
-            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fd.isEmpty() ? name : fd + "/" + name);
-            ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
-            toast("بدأ التحميل: " + name);
-        } catch (Exception e) { toast("تعذر بدء التحميل"); }
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, rel);
+            long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            dlNames.put(id, rel);
+            toast("بدأ التحميل: " + rel);
+        } catch (Throwable e) {
+            String m = String.valueOf(e.getMessage());
+            toast("تعذر بدء التحميل" + (m == null || m.isEmpty() ? "" : "\n" + m));
+        }
+    }
+
+    /** Says what actually happened to a finished download instead of leaving the user guessing. */
+    void reportDownload(long id, String name) {
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            android.database.Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c == null) return;
+            try {
+                if (!c.moveToFirst()) return;
+                int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                String label = name != null ? name : String.valueOf(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)));
+                if (st == DownloadManager.STATUS_SUCCESSFUL) { toast("تم التحميل: " + label); return; }
+                if (st == DownloadManager.STATUS_FAILED) {
+                    int why = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                    toast("فشل التحميل: " + whyText(why) + "\n" + label);
+                }
+            } finally { c.close(); }
+        } catch (Throwable ignored) {}
+    }
+
+    static String whyText(int why) {
+        switch (why) {
+            case 488: return "الملف موجود بالفعل";
+            case 198: return "المساحة مش كفاية";
+            case 199: return "التخزين مش متاح";
+            case 1006: return "مش قادر يكمل التحميل";
+            case 1001: return "خطأ في الملف";
+            case 1004: return "الشبكة قطعت البيانات";
+            case 1005: return "تحويلات كتير";
+            default:
+                if (why >= 400 && why < 500) return "الموقع رفض الطلب (" + why + ")";
+                if (why >= 500 && why < 600) return "خطأ من السيرفر (" + why + ")";
+                return "كود " + why;
+        }
     }
 }
