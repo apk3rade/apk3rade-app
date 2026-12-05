@@ -223,6 +223,37 @@ final class ContentFilter {
         "(function(){try{var m=document.querySelectorAll('video,audio');"
         + "for(var i=0;i<m.length;i++){try{m[i].pause()}catch(e){}}}catch(e){}})()";
 
+    /**
+     * The labels YouTube writes on its "open this in the app" prompt, in the languages the app ships.
+     * He does not want that prompt on a video page: the video is already playing here.
+     */
+    static final String[] APP_PROMO_LABELS = {
+        "تشغيل في التطبيق", "فتح في التطبيق", "فتح التطبيق", "متابعة في التطبيق",
+        "Open in app", "Open app", "Use the app", "Continue in app",
+        "Ouvrir dans l'app", "Abrir en la aplicación", "Uygulamada aç"
+    };
+
+    /**
+     * Hides YouTube's own open-in-app prompt: the known banner containers, and any small element that
+     * says one of the labels above. It runs again on a timer because YouTube rebuilds the page
+     * without a reload, and it only ever hides a leaf whose text is one of those labels, so a video
+     * title that happens to contain the words is left alone.
+     */
+    static String appPromoJs() {
+        StringBuilder a = new StringBuilder("[");
+        for (int i = 0; i < APP_PROMO_LABELS.length; i++) { if (i > 0) a.append(','); a.append('"').append(js(APP_PROMO_LABELS[i])).append('"'); }
+        a.append(']');
+        return "var APL=" + a + ",APP=new RegExp('^('+APL.join('|')+')$','i');"
+            + "var apHide=function(e){try{e.style.setProperty('display','none','important')}catch(x){}};"
+            + "var apScan=function(){var n=document.querySelectorAll('a,button,div[role=\"button\"],ytm-button-renderer');"
+            + "for(var i=0;i<n.length;i++){var e=n[i];if(e.__cmgap)continue;var t=(e.textContent||'').trim();"
+            + "if(t.length>32||!APP.test(t))continue;e.__cmgap=1;"
+            + "var p=null;try{p=e.closest('ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"]')}catch(x){}"
+            + "if(p){apHide(p);continue;}"
+            + "var q=e.parentElement;if(q&&(q.textContent||'').trim().length<48)apHide(q);else apHide(e);}};"
+            + "apScan();setInterval(apScan,900);";
+    }
+
     /** YouTube, Facebook/Instagram and TikTok clean-up. The YouTube selectors come from Rules, so a
      *  signed rules update can fix YouTube breakage without a new build. */
     static String siteJs() {
@@ -233,6 +264,8 @@ final class ContentFilter {
             + (layout.isEmpty() ? "" : "add(['" + js(layout) + "']);")
             + "add(" + Rules.rawJs() + ");"
             + (shorts.isEmpty() ? "" : "if(NOREELS)add(['" + js(shorts) + "']);")
+            + "add(['ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"]{display:none!important}']);"
+            + appPromoJs()
         + "var strip=function(o){try{if(o&&typeof o==='object'){delete o.adPlacements;delete o.playerAds;delete o.adSlots;if(o.playerResponse)strip(o.playerResponse);}}catch(e){}return o};"
         + "var oj=JSON.parse;JSON.parse=function(){return strip(oj.apply(this,arguments))};"
         + "var of=Response.prototype.json;Response.prototype.json=function(){return of.apply(this,arguments).then(strip)};"

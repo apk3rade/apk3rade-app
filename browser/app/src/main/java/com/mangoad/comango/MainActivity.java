@@ -103,6 +103,10 @@ public class MainActivity extends Activity {
     EditText urlBox, findBox;
     ImageView siteIcon, reloadBtn, menuBtn, shieldBtn;
     TextView shieldBar, trBar;
+    /** The strip on a video page: speed, background audio and download, one tap from the video. */
+    LinearLayout ytBar;
+    TextView ytSpeed;
+    ImageView ytAudio;
     TextView tabsCount;
     FrameLayout tabsBtn;
     ProgressBar progress;
@@ -231,6 +235,7 @@ public class MainActivity extends Activity {
         speed = r;
         store.sp.edit().putFloat("speed", r).apply();
         applySpeed();
+        updateYtBar();
         toast(r == 1f ? "السرعة العادية" : "السرعة ×" + (r == Math.round(r) ? String.valueOf((int) r) : String.valueOf(r)));
     }
 
@@ -261,6 +266,7 @@ public class MainActivity extends Activity {
         super.onPictureInPictureModeChanged(in, c);
         if (topBar == null) return;
         topBar.setVisibility(in ? View.GONE : View.VISIBLE);
+        if (in) { if (ytBar != null) ytBar.setVisibility(View.GONE); } else updateYtBar();
         if (shieldBar != null) shieldBar.setVisibility(in ? View.GONE : (adblock && cur != null && shieldsOff.contains(hostOf(cur.url)) ? View.VISIBLE : View.GONE));
         if (findBar != null && in) findBar.setVisibility(View.GONE);
         if (!in) refreshShield();
@@ -357,6 +363,26 @@ public class MainActivity extends Activity {
         progress.setMax(100); progress.setVisibility(View.INVISIBLE);
         progress.getProgressDrawable().setColorFilter(Ds.primary(), android.graphics.PorterDuff.Mode.SRC_IN);
         root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
+        // --- the video strip: on a video page, the two premium controls and the download, one tap away ---
+        ytBar = new LinearLayout(this);
+        ytBar.setGravity(Gravity.CENTER_VERTICAL);
+        ytBar.setPadding(dp(12), 0, dp(6), 0);
+        GradientDrawable ybd = new GradientDrawable(); ybd.setColor(Ds.surface()); ybd.setStroke(dp(1), Ds.primary());
+        ytBar.setBackground(ybd);
+        ytBar.setVisibility(View.GONE);
+        TextView speedCap = Ds.text(this, "السرعة", 12, Ds.muted(), false);
+        speedCap.setPadding(dp(2), dp(10), dp(8), dp(10));
+        ytBar.addView(speedCap);
+        ytSpeed = Ds.text(this, speedLabel(), 13, Ds.primary(), true);
+        ytSpeed.setGravity(Gravity.CENTER);
+        ytSpeed.setPadding(dp(4), dp(10), dp(10), dp(10));
+        ytSpeed.setOnClickListener(v -> speedDialog());
+        ytBar.addView(ytSpeed);
+        ytBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        ytAudio = iconBtn(R.drawable.ic_movie, Ds.muted(), 40, 10, v -> toggleBgAudio());
+        ytBar.addView(ytAudio);
+        ytBar.addView(iconBtn(R.drawable.ic_download, Ds.primary(), 40, 10, v -> { if (cur != null) menuAction(5); }));
+        root.addView(ytBar, new LinearLayout.LayoutParams(-1, -2));
         // when the shields are off for the site you are on, this says so until you turn them back on
         shieldBar = Ds.text(this, "الدروع متوقفة لهذا الموقع — اضغط لتشغيلها", 13, Ds.text(), true);
         shieldBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -499,6 +525,33 @@ public class MainActivity extends Activity {
             return h.equals("youtu.be") && pa.length() > 1; } catch (Exception e) { return false; }
     }
     void updateDlFab() { if (dlFab != null) dlFab.setVisibility(cur != null && overlay == null && isVideoPage(cur.url) ? View.VISIBLE : View.GONE); }
+
+    /** The rate written the same way in the strip and in settings. */
+    String speedLabel() {
+        return "×" + (speed == Math.round(speed) ? String.valueOf((int) speed) : String.valueOf(speed));
+    }
+
+    /** The same switch that sits in settings, one tap away from the video. */
+    void toggleBgAudio() {
+        bgAudio = !bgAudio;
+        store.setFlag("bg_audio", bgAudio);
+        ui.removeCallbacks(mediaPoll);
+        if (bgAudio) ui.post(mediaPoll); else stopPlayback();
+        updateYtBar();
+        toast(bgAudio ? "الصوت هيكمّل لما تسيب التطبيق" : "الصوت هيقف لما تسيب التطبيق");
+    }
+
+    /** Shown on a video page and nowhere else: on a feed or an article it would just be clutter. */
+    void updateYtBar() {
+        if (ytBar == null) return;
+        String u = cur == null ? null : cur.url;
+        boolean on = u != null && isVideoPage(u);
+        ytBar.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on || ytSpeed == null || ytAudio == null) return;
+        ytSpeed.setText(speedLabel());
+        ytAudio.setImageDrawable(Ds.icon(this, R.drawable.ic_movie, bgAudio ? Ds.primary() : Ds.muted()));
+        ytAudio.setContentDescription(bgAudio ? "الصوت في الخلفية شغال" : "تشغيل الصوت في الخلفية");
+    }
 
     void applySystemBars() {
         Window w = getWindow();
@@ -1031,14 +1084,7 @@ public class MainActivity extends Activity {
             @Override public void onProgressChanged(WebView v, int p) { if (t == cur) { progress.setProgress(p); progress.setVisibility(p >= 100 ? View.INVISIBLE : View.VISIBLE); } }
             @Override public void onReceivedTitle(WebView v, String ti) { t.title = ti; }
             @Override public void onReceivedIcon(WebView v, android.graphics.Bitmap ic) { if (!t.incognito && ic != null && v.getUrl() != null) Fav.put(MainActivity.this, v.getUrl(), ic); }
-            @Override public void onShowCustomView(View view, CustomViewCallback cb) {
-                if (customView != null) { cb.onCustomViewHidden(); return; }
-                customView = view; customCb = cb;
-                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                root.setVisibility(View.GONE);
-                addContentView(view, new FrameLayout.LayoutParams(-1, -1));
-                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            }
+            @Override public void onShowCustomView(View view, CustomViewCallback cb) { enterFullscreen(view, cb); }
             @Override public void onHideCustomView() { hideCustom(); }
             @Override public void onGeolocationPermissionsShowPrompt(final String origin, final android.webkit.GeolocationPermissions.Callback cb) {
                 sitePerm(hostOf(origin), "loc", permLabel("loc"), !t.incognito,
@@ -1070,12 +1116,28 @@ public class MainActivity extends Activity {
         if (on) progress.setVisibility(View.VISIBLE);
     }
 
+    /**
+     * A video in full screen is watched sideways. The activity is not recreated on rotation (see
+     * configChanges in the manifest), so the player keeps its position across the turn, and leaving
+     * full screen hands the screen back to the sensor and to the user's own rotation lock.
+     */
+    void enterFullscreen(View view, WebChromeClient.CustomViewCallback cb) {
+        if (customView != null) { cb.onCustomViewHidden(); return; }
+        customView = view; customCb = cb;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); } catch (Throwable ignored) {}
+        root.setVisibility(View.GONE);
+        addContentView(view, new FrameLayout.LayoutParams(-1, -1));
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
     void hideCustom() {
         if (customView == null) return;
         ((ViewGroup) customView.getParent()).removeView(customView);
         customView = null;
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (customCb != null) customCb.onCustomViewHidden();
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); } catch (Throwable ignored) {}
         root.setVisibility(View.VISIBLE);
         applySystemBars();
     }
@@ -1151,7 +1213,7 @@ public class MainActivity extends Activity {
     }
 
     // ================= navigation =================
-    void showUrl(Tab t) { updateDlFab();
+    void showUrl(Tab t) { updateDlFab(); updateYtBar();
         boolean home = HOME.equals(t.url) || t.url == null || t.url.startsWith("data:");
         // a translated page keeps showing its real address, not Google's proxy address
         String shown = (isTranslated(t.url) && t.originalUrl != null) ? t.originalUrl : t.url;
@@ -2381,7 +2443,7 @@ public class MainActivity extends Activity {
             bgAudio = on; store.setFlag("bg_audio", on);
             if (on) ui.post(mediaPoll); else { ui.removeCallbacks(mediaPoll); stopPlayback(); }
         }));
-        addTo(g, row(R.drawable.ic_movie, "سرعة التشغيل", speed == 1f ? "السرعة العادية" : "×" + (speed == Math.round(speed) ? String.valueOf((int) speed) : String.valueOf(speed)), v -> speedDialog()));
+        addTo(g, row(R.drawable.ic_movie, "سرعة التشغيل", speed == 1f ? "السرعة العادية" : speedLabel(), v -> speedDialog()));
         addTo(g, row(R.drawable.ic_tab, "صورة داخل صورة", canPip() ? "الفيديو يكمّل في نافذة صغيرة" : "مش متاحة على الجهاز ده", v -> enterPip()));
         // -------- app
         col.addView(sectionLabel("التطبيق"));

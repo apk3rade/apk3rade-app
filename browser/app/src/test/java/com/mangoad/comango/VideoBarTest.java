@@ -1,0 +1,147 @@
+package com.mangoad.comango;
+
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebChromeClient;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/**
+ * The video page: a small strip with the two premium controls and the download, full screen that
+ * turns the screen sideways, and no offer to leave for the YouTube app - YouTube's own prompt for
+ * that is hidden instead.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class VideoBarTest {
+
+    static final String VIDEO = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+    static final String FEED = "https://m.youtube.com/";
+
+    static MainActivity open() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit().putInt("theme", 2).commit();
+        return Robolectric.buildActivity(MainActivity.class).setup().get();
+    }
+
+    static List<View> all(View v) {
+        List<View> out = new ArrayList<>();
+        walk(v, out);
+        return out;
+    }
+
+    static void walk(View v, List<View> out) {
+        out.add(v);
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), out); }
+    }
+
+    static String texts(View v) {
+        StringBuilder b = new StringBuilder();
+        for (View x : all(v)) if (x instanceof TextView && ((TextView) x).getText() != null) b.append(((TextView) x).getText()).append('\n');
+        return b.toString();
+    }
+
+    static WebChromeClient chrome(MainActivity a) {
+        return Shadows.shadowOf(a.cur.wv).getWebChromeClient();
+    }
+
+    static WebChromeClient.CustomViewCallback noop() {
+        return new WebChromeClient.CustomViewCallback() { @Override public void onCustomViewHidden() {} };
+    }
+
+    // ---------- the strip ----------
+
+    @Test public void theStripIsOnAVideoPageAndNowhereElse() {
+        MainActivity a = open();
+        a.cur.url = FEED;
+        a.updateYtBar();
+        assertEquals("the feed is not a video", View.GONE, a.ytBar.getVisibility());
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        assertEquals(View.VISIBLE, a.ytBar.getVisibility());
+    }
+
+    @Test public void theStripNeverOffersToOpenTheApp() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        String t = texts(a.ytBar);
+        assertFalse("he does not want our own open-in-app bar", t.contains("افتح التطبيق"));
+        assertFalse(t.contains("تشغيل في التطبيق"));
+        assertTrue("it carries the speed instead", t.contains("السرعة"));
+    }
+
+    @Test public void theSpeedOnTheStripIsTheSameSpeedAsSettings() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        a.setSpeed(1.5f);
+        assertEquals("×1.5", a.ytSpeed.getText().toString());
+        assertEquals(1.5f, a.speed, 0.001f);
+        assertEquals(1.5f, a.store.sp.getFloat("speed", 1f), 0.001f);
+        a.setSpeed(1f);
+        assertEquals("×1", a.ytSpeed.getText().toString());
+    }
+
+    @Test public void theAudioButtonIsTheSameSwitchAsSettings() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        assertFalse("off until asked for", a.bgAudio);
+        a.ytAudio.performClick();
+        assertTrue(a.bgAudio);
+        assertTrue("and it is the switch settings reads", a.store.flag("bg_audio", false));
+        a.ytAudio.performClick();
+        assertFalse(a.bgAudio);
+        assertFalse(a.store.flag("bg_audio", false));
+    }
+
+    // ---------- YouTube's own open-in-app prompt ----------
+
+    @Test public void youtubeOpenInAppPromptIsHidden() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the known banner containers are hidden", js.contains("ytm-app-promo"));
+        for (String label : ContentFilter.APP_PROMO_LABELS)
+            assertTrue("the prompt is recognised by its label: " + label, js.contains(ContentFilter.js(label)));
+        assertTrue("and it keeps hiding it as the page rebuilds itself", js.contains("setInterval(apScan"));
+    }
+
+    // ---------- full screen ----------
+
+    @Test public void fullScreenTurnsTheScreenSidewaysAndGivesItBack() {
+        MainActivity a = open();
+        View video = new View(a);
+        chrome(a).onShowCustomView(video, noop());
+        assertEquals("a full-screen video is watched in landscape",
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, a.getRequestedOrientation());
+        assertNotNull(a.customView);
+        chrome(a).onHideCustomView();
+        assertNull(a.customView);
+        assertEquals("and the phone goes back to its own rotation setting",
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, a.getRequestedOrientation());
+    }
+
+    @Test public void theSiteAppWindowAlsoPlaysFullScreenSideways() {
+        Intent i = new Intent(RuntimeEnvironment.getApplication(), SiteAppActivity.class)
+            .putExtra(SiteAppActivity.EXTRA_URL, VIDEO);
+        SiteAppActivity sa = Robolectric.buildActivity(SiteAppActivity.class, i).setup().get();
+        sa.enterFullscreen(new View(sa), noop());
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, sa.getRequestedOrientation());
+        sa.hideFullscreen();
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, sa.getRequestedOrientation());
+    }
+}

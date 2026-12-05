@@ -43,6 +43,21 @@ public class SiteAppActivity extends Activity {
     int blocked;
     ImageView grip;
     String pageTitle;
+    FrameLayout rootView;
+    View customView;
+    WebChromeClient.CustomViewCallback customCb;
+    /** Follows the browser's own switch: audio keeps going when the window is left. */
+    boolean bgAudio;
+    boolean mediaPlaying;
+    final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** Watches the page so leaving the window knows whether anything is actually playing. */
+    final Runnable mediaPoll = new Runnable() {
+        @Override public void run() {
+            if (!bgAudio || wv == null) return;
+            try { wv.evaluateJavascript(ContentFilter.MEDIA_PLAYING_JS, v -> mediaPlaying = v != null && v.contains("1")); } catch (Throwable ignored) {}
+            ui.postDelayed(this, 1500);
+        }
+    };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -52,6 +67,7 @@ public class SiteAppActivity extends Activity {
         Ds.init(this);
         store = new Store(this);
         adblock = store.flag("adblock", true);
+        bgAudio = store.flag("bg_audio", false);
         shieldsOff.addAll(store.sp.getStringSet("shieldsOff", new HashSet<>()));
         // Launched straight from a shortcut the lists may not be loaded yet; the browser is not here to do it.
         Lists.init(this);
@@ -64,6 +80,7 @@ public class SiteAppActivity extends Activity {
 
     View build() {
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
         root.setBackgroundColor(Ds.bg());
         wv = new WebView(this);
         WebSettings s = wv.getSettings();
@@ -107,7 +124,10 @@ public class SiteAppActivity extends Activity {
                 }
             }
         });
-        wv.setWebChromeClient(new WebChromeClient());
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback cb) { enterFullscreen(view, cb); }
+            @Override public void onHideCustomView() { hideFullscreen(); }
+        });
         root.addView(wv, new FrameLayout.LayoutParams(-1, -1));
 
         // No bar at all: the page owns the window. The controls live behind one small grip,
@@ -201,14 +221,71 @@ public class SiteAppActivity extends Activity {
         return v;
     }
 
+    /** A video in full screen, sideways: the window has no bars, so the video gets all of it. */
+    void enterFullscreen(View view, WebChromeClient.CustomViewCallback cb) {
+        if (customView != null) { cb.onCustomViewHidden(); return; }
+        customView = view; customCb = cb;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); } catch (Throwable ignored) {}
+        if (rootView != null) rootView.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        if (grip != null) grip.setVisibility(View.GONE);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    void hideFullscreen() {
+        if (customView == null) return;
+        if (customView.getParent() instanceof ViewGroup) ((ViewGroup) customView.getParent()).removeView(customView);
+        customView = null;
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); } catch (Throwable ignored) {}
+        if (customCb != null) customCb.onCustomViewHidden();
+        if (grip != null) grip.setVisibility(View.VISIBLE);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    boolean startPlayback() {
+        PlaybackService.pauseHook = () -> ui.post(() -> {
+            if (wv != null) {
+                try { wv.evaluateJavascript(ContentFilter.MEDIA_PAUSE_JS, null); } catch (Throwable ignored) {}
+                wv.onPause();
+            }
+            mediaPlaying = false;
+        });
+        try {
+            Intent i = new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            return true;
+        } catch (Throwable t) { PlaybackService.pauseHook = null; return false; }
+    }
+
+    void stopPlayback() { try { stopService(new Intent(this, PlaybackService.class)); } catch (Throwable ignored) {} }
+
     @Override public void onBackPressed() {
+        if (customView != null) { hideFullscreen(); return; }
         if (wv != null && wv.canGoBack()) { wv.goBack(); return; }
         super.onBackPressed();
     }
 
-    @Override protected void onPause() { super.onPause(); if (wv != null) wv.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (wv != null) wv.onResume(); }
+    @Override protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(mediaPoll);
+        if (wv == null) return;
+        // background audio: leave the page running and hold the media service instead of pausing it
+        if (bgAudio && mediaPlaying && startPlayback()) return;
+        wv.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        stopPlayback();
+        if (wv != null) wv.onResume();
+        if (bgAudio) ui.post(mediaPoll);
+    }
+
     @Override protected void onDestroy() {
+        ui.removeCallbacks(mediaPoll);
+        hideFullscreen();
         try { if (wv != null) wv.destroy(); } catch (Throwable ignored) {}
         wv = null;
         super.onDestroy();
