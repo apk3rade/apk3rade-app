@@ -1,4 +1,4 @@
 #cgx-yt-speed{position:fixed;left:12px;bottom:84px;z-index:2147483000;display:none;gap:6px;direction:ltr;background:rgba(15,15,15,.78);padding:6px;border-radius:22px}
 #cgx-yt-speed.on{display:flex}
 #cgx-yt-speed button{border:0;border-radius:16px;min-width:44px;height:34px;padding:0 10px;font:600 13px sans-serif;background:rgba(255,255,255,.14);color:#fff}
-#cgx-yt-speed button.sel{background:#e1622b}
+#cgx-yt-speed button.sel{background:#8AA6C8;color:#0B1017}

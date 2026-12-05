@@ -64,9 +64,9 @@ function getTitle(art) {
 }
 
 var THEMES = {
-  light: {bg: '#ffffff', fg: '#1d1b19', mu: '#6a625b', ac: '#c4501f'},
-  sepia: {bg: '#f4ecd8', fg: '#3b2f23', mu: '#7a6a58', ac: '#b4531a'},
-  dark: {bg: '#0b0b0d', fg: '#ece6df', mu: '#a59d95', ac: '#ffa23c'}
+  light: {bg: '#ffffff', fg: '#1d1b19', mu: '#6a625b', ac: '#2E5C8A'},
+  sepia: {bg: '#f4ecd8', fg: '#3b2f23', mu: '#7a6a58', ac: '#2E5C8A'},
+  dark: {bg: '#0b0b0d', fg: '#ece6df', mu: '#a59d95', ac: '#8AA6C8'}
 };
 function themeName() {
   var t = null; try { t = localStorage.getItem('cgx-reader-theme'); } catch (e) {}
@@ -79,7 +79,7 @@ var art = findArticle();
 if (art) {
   var btn = document.createElement('button');
   btn.id = 'cgx-reader-btn'; btn.type = 'button'; btn.textContent = 'وضع القراءة'; btn.setAttribute('aria-label', 'وضع القراءة');
-  btn.style.cssText = 'position:fixed;left:14px;bottom:18px;z-index:2147483646;padding:10px 16px;border:0;border-radius:22px;background:linear-gradient(135deg,#ffb347,#e1622b);color:#fff;font:600 14px sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);';
+  btn.style.cssText = 'position:fixed;left:14px;bottom:18px;z-index:2147483646;padding:10px 16px;border:0;border-radius:22px;background:#23364D;color:#E6ECF4;font:600 14px sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);';
   document.documentElement.appendChild(btn);
   btn.addEventListener('click', function () { openReader(art); });
 }

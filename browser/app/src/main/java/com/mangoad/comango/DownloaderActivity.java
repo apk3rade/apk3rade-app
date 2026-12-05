@@ -58,6 +58,8 @@ public class DownloaderActivity extends Activity {
     VideoInfo info;
     String processId;
     volatile boolean busy;
+    /** A download waiting on the storage permission answer, so the service never starts before the grant lands. */
+    String pendingStart;
 
     int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
@@ -108,9 +110,20 @@ public class DownloaderActivity extends Activity {
                 YoutubeDL.getInstance().init(c.getApplicationContext());
                 FFmpeg.getInstance().init(c.getApplicationContext());
                 engineReady = true;
-                try { YoutubeDL.getInstance().updateYoutubeDL(c.getApplicationContext(), YoutubeDL.UpdateChannel.STABLE.INSTANCE); } catch (Throwable ignored) {}
+                // Checking for a newer yt-dlp binary costs a round trip, and sometimes a full download, on every
+                // visit; once a week is plenty and keeps this screen fast.
+                long last = c.getSharedPreferences("mb", Context.MODE_PRIVATE).getLong("ytdl_checked", 0);
+                if (shouldCheckForUpdate(last, System.currentTimeMillis())) {
+                    try { YoutubeDL.getInstance().updateYoutubeDL(c.getApplicationContext(), YoutubeDL.UpdateChannel.STABLE.INSTANCE); } catch (Throwable ignored) {}
+                    c.getSharedPreferences("mb", Context.MODE_PRIVATE).edit().putLong("ytdl_checked", System.currentTimeMillis()).apply();
+                }
             } catch (Throwable e) { engineFailed = true; engineError = String.valueOf(e.getMessage()); }
         }).start();
+    }
+
+    /** yt-dlp's own updater is worth a check once a week, not on every visit to this screen. */
+    static boolean shouldCheckForUpdate(long lastCheckMs, long nowMs) {
+        return lastCheckMs <= 0 || nowMs - lastCheckMs > 7L * 24 * 3600 * 1000;
     }
 
     Button btn(String t, boolean primary) {
@@ -399,11 +412,33 @@ public class DownloaderActivity extends Activity {
     }
 
     void start(String url) {
-        // Android 9 and older cannot write into public Downloads without this
-        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        // Android 9 and older cannot write into public Downloads without this, and the answer arrives
+        // asynchronously: starting the service now would fail the save on a device that never granted it.
+        boolean granted = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (Dl.needsStoragePermission(Build.VERSION.SDK_INT, granted)) {
+            pendingStart = url;
+            setStatus("محتاجين إذن التخزين علشان نحفظ الملف. وافق على الطلب اللي ظهر.");
             requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
+            return;
+        }
+        // The notification permission is not worth blocking a download on: the file still saves without it.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
+        beginService(url);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code != 4) return;
+        String url = pendingStart;
+        pendingStart = null;
+        boolean ok = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (url == null) return;
+        if (ok) beginService(url);
+        else setStatus("من غير إذن التخزين الملف مش هيتحفظ. الإعدادات ← التطبيقات ← Comango ← الأذونات");
+    }
+
+    void beginService(String url) {
         Intent i = new Intent(this, DownloadService.class).putExtra("url", url).putExtra("choice", choice);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
         bar.setProgress(0); bar.setVisibility(View.VISIBLE); status.setText("بدأ التحميل...");

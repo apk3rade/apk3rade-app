@@ -97,6 +97,48 @@ public class SettingsTest {
         assertTrue("settings screen is still standing", a.overlay != null);
     }
 
+    @Test public void aboutScreenShowsTheRealVersion() {
+        MainActivity a = open();
+        String ver = a.versionName();
+        assertNotNull(ver);
+        assertFalse("the package carries a version", ver.isEmpty());
+        List<View> all = new ArrayList<>();
+        collect(a.aboutView(), all);
+        boolean seen = false;
+        for (View v : all) if (v instanceof TextView) {
+            String t = String.valueOf(((TextView) v).getText());
+            if (t.contains("الإصدار")) { seen = true; assertTrue("about shows " + ver, t.contains(ver)); }
+        }
+        assertTrue("about screen has a version line", seen);
+    }
+
+    @Test public void aDeadRendererReopensThePageInANewTab() {
+        MainActivity a = open();
+        MainActivity.Tab t = a.newTab("https://example.com/dead", false);
+        t.url = "https://example.com/dead";
+        int before = a.tabs.size();
+        a.handleRendererGone(t);
+        assertFalse("the dead tab is gone", a.tabs.contains(t));
+        assertEquals("the tab count is unchanged", before, a.tabs.size());
+        boolean reopened = false;
+        for (MainActivity.Tab x : a.tabs) if ("https://example.com/dead".equals(x.url)) reopened = true;
+        assertTrue("the page was reopened", reopened);
+    }
+
+    @Test public void findBarCountsMatches() {
+        MainActivity a = open();
+        a.setFindCount(17, 2);
+        assertEquals("3/17", a.findCount.getText().toString());
+        a.setFindCount(1, 0);
+        assertEquals("1/1", a.findCount.getText().toString());
+        a.findBox.setText("");
+        a.setFindCount(0, -1);
+        assertEquals("no word shown while the box is empty", "", a.findCount.getText().toString());
+        a.findBox.setText("مانجو");
+        a.setFindCount(0, -1);
+        assertEquals("مفيش", a.findCount.getText().toString());
+    }
+
     @Test public void switchesWriteTheirSetting() {
         MainActivity a = open();
         a.showSettings();

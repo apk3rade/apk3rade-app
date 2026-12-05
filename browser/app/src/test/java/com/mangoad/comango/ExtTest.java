@@ -145,6 +145,28 @@ public class ExtTest {
         }
     }
 
+    /** The signing step produces exactly this: raw DER ECDSA/SHA-256 over the .cgx bytes, next to it as .cgx.sig. */
+    @Test public void detachedSignatureOverBuiltPackagesIsTheAcceptedFormat() throws Exception {
+        java.io.File dir = new java.io.File("../extensions/dist");
+        if (!dir.isDirectory()) return;
+        java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("EC"); g.initialize(256);
+        java.security.KeyPair kp = g.generateKeyPair();
+        for (String n : new String[]{"com.comango.reader", "com.comango.ytplus"}) {
+            byte[] raw = Ext.read(new java.io.FileInputStream(new java.io.File(dir, n + ".cgx")), 1 << 20);
+            java.security.Signature s = java.security.Signature.getInstance("SHA256withECDSA");
+            s.initSign(kp.getPrivate()); s.update(raw);
+            byte[] sig = s.sign();
+            Ext mine = make(); mine.storeKey = kp.getPublic();
+            assertTrue(n + ": detached sig over the built package", mine.verifyDetached(raw, sig));
+            byte[] flipped = sig.clone(); flipped[flipped.length / 2] ^= 1;
+            assertFalse(n + ": a flipped signature byte must fail", mine.verifyDetached(raw, flipped));
+            assertFalse(n + ": the pinned store key must not accept a foreign signature", make().verifyDetached(raw, sig));
+            Ext e = make(); e.storeKey = kp.getPublic();
+            assertTrue(n + ": install() marks a detached-signed package as signed", e.install(new ByteArrayInputStream(raw), sig).signed);
+            try { e.install(new ByteArrayInputStream(raw), sig); } catch (Ext.Bad bad) { fail("reinstall rejected: " + bad.getMessage()); }
+        }
+    }
+
     @Test public void tamperedPackageRejected() throws Exception {
         Application a = RuntimeEnvironment.getApplication();
         a.getSharedPreferences("mb", 0).edit().clear().commit();

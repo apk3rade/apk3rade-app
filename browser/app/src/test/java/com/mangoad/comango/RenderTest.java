@@ -14,6 +14,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import org.junit.Test;
+import static org.junit.Assert.assertTrue;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -501,6 +502,23 @@ public class RenderTest {
         Ds.mark = 0;
     }
 
+    /** The find bar with its match counter. */
+    @Test public void renderFindBar() throws Exception {
+        if (System.getProperty("render") == null) return;
+        Ds.noAnim = true; Ds.pal = 3; Ds.mark = 4;
+        for (boolean dk : new boolean[]{true, false}) {
+            MainActivity a = open(dk, 1f);
+            a.findBar.setVisibility(View.VISIBLE);
+            a.findBox.setText("مانجو");
+            a.setFindCount(17, 2);
+            save(shot(a.root, W, H), "findbar-" + (dk ? "dark" : "light"));
+            a.setFindCount(0, -1);
+            save(shot(a.root, W, H), "findbar-none-" + (dk ? "dark" : "light"));
+            a.closeOverlay();
+        }
+        Ds.mark = 0;
+    }
+
     /** Long-press sheet on a link, dark and light. */
     @Test public void renderLinkMenu() throws Exception {
         if (System.getProperty("render") == null) return;
@@ -589,6 +607,50 @@ public class RenderTest {
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(row, new FrameLayout.LayoutParams(-1, -1));
         save(shot(root, Wc, Hc), name);
+    }
+
+
+    /** The downloads screen: ours only, with a state per row that says what actually happened. */
+    @Test public void downloadsScreen() throws Exception {
+        Ds.variant = 2; Ds.noAnim = true; Ds.menuGrid = true; Ds.heroCard = true;
+        MainActivity a = open(false, 1f);
+        java.util.List<Dls.Rec> recs = new java.util.ArrayList<>();
+        recs.add(new Dls.Rec(11, "المانجو - ويكيبيديا.pdf", "https://ar.wikipedia.org/x.pdf"));
+        recs.add(new Dls.Rec(12, "مقطع يوتيوب [abc].mp4", "https://youtu.be/abc"));
+        recs.add(new Dls.Rec(13, "مانجو-2024.zip", "https://example.com/mango.zip"));
+        recs.add(new Dls.Rec(14, "تقرير الشهر.pdf", "https://example.com/r.pdf"));
+        a.store.sp.edit().putString("dlused", Dls.join(recs, 40)).commit();
+        a.showDownloads();
+        save(shot(a.overlay, W, 900), "downloads-sheet");
+        java.util.Map<Long, String[]> st = new java.util.HashMap<>();
+        st.put(11L, new String[]{"تم التحميل • 2.4 MB", String.valueOf(android.app.DownloadManager.STATUS_SUCCESSFUL)});
+        st.put(12L, new String[]{"بينزل 42% • 18 MB", String.valueOf(android.app.DownloadManager.STATUS_RUNNING)});
+        st.put(13L, new String[]{"فشل: خطأ من السيرفر (503)", String.valueOf(android.app.DownloadManager.STATUS_FAILED)});
+        st.put(14L, new String[]{"مستني واي فاي", String.valueOf(android.app.DownloadManager.STATUS_PAUSED)});
+        save(shotWrapOn(a.downloadsList(recs, st), Ds.bg(), W, 800), "downloads-states");
+    }
+
+
+    /** The tab switcher: a picture per tab, and the one thing a title cannot say - that a tab is incognito. */
+    @Test public void tabSwitcher() throws Exception {
+        Ds.variant = 2; Ds.noAnim = true; Ds.menuGrid = true; Ds.heroCard = true;
+        MainActivity a = open(false, 1f);
+        MainActivity.Tab wiki = a.newTab("https://ar.wikipedia.org/wiki/مانجو", false);
+        wiki.title = "مانجو - ويكيبيديا";
+        MainActivity.Tab yt = a.newTab("https://m.youtube.com/watch?v=abc", false);
+        yt.title = "مقطع يوتيوب طويل الاسم شوية";
+        MainActivity.Tab inc = a.newTab("https://example.com/private", true);
+        inc.title = "صفحة خاصة";
+        a.showTabs();
+        android.graphics.Bitmap bmp = shot(a.overlay, W, 1400);
+        // a tab title that is laid out but never drawn is the bug this render caught: count its ink
+        int ink = 0;
+        for (int y = 190; y < 300; y++) for (int x = 45; x < 540; x++) {
+            int c = bmp.getPixel(x, y);
+            if (((c >> 16) & 0xff) + ((c >> 8) & 0xff) + (c & 0xff) < 300) ink++;
+        }
+        assertTrue("the tab title is drawn, not just measured: ink=" + ink, ink > 1000);
+        save(bmp, "tabs-switcher");
     }
 
 }

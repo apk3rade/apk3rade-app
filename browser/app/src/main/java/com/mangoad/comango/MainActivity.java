@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
     static class Tab {
         WebView wv; Bitmap thumb; androidx.webkit.ScriptHandler scriptHandler; String upgradedFrom;
         boolean incognito, fromHome; String title = "تبويب جديد"; String url = HOME; boolean docStart; final List<androidx.webkit.ScriptHandler> extHandlers = new ArrayList<>();
+        /** Set before the WebView is destroyed, so nothing ever asks a dead renderer to draw. */
+        boolean dead;
     }
 
     Store store;
@@ -81,6 +83,7 @@ public class MainActivity extends Activity {
     int blockedCount = 0, theme = 0, engine = 0;
 
     LinearLayout root, topBar, findBar, pill;
+    TextView findCount;
     FrameLayout content;
     EditText urlBox, findBox;
     ImageView siteIcon, reloadBtn, menuBtn;
@@ -259,6 +262,9 @@ public class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable s) {}
         });
         findBar.addView(findBox, new LinearLayout.LayoutParams(0, -2, 1));
+        findCount = Ds.text(this, "", 12, Ds.muted(), false);
+        findCount.setPadding(0, 0, dp(8), 0);
+        findBar.addView(findCount);
         ImageView up = iconBtn(R.drawable.ic_back, Ds.text(), 44, 12, v -> { if (cur != null) cur.wv.findNext(false); }); up.setRotation(90);
         ImageView dn = iconBtn(R.drawable.ic_back, Ds.text(), 44, 12, v -> { if (cur != null) cur.wv.findNext(true); }); dn.setRotation(-90);
         findBar.addView(up); findBar.addView(dn);
@@ -854,6 +860,12 @@ public class MainActivity extends Activity {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
                 return true;
             }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                // The page's renderer was killed (usually low memory). Returning true keeps the app alive;
+                // without this Android takes the whole process down with it.
+                handleRendererGone(t);
+                return true;
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
                 if (r.isForMainFrame() && t.upgradedFrom != null && r.getUrl().toString().startsWith("https://")) {
                     String back = t.upgradedFrom; t.upgradedFrom = null; v.loadUrl(back);
@@ -889,6 +901,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPermissionRequest(android.webkit.PermissionRequest r) { handlePermissionRequest(t, r); }
         });
+        w.setFindListener((active, total, done) -> { if (done) runOnUiThread(() -> setFindCount(total, active - 1)); });
         w.setDownloadListener((u, ua, cd, mime, len) -> { String lp = u.toLowerCase(); int q = lp.indexOf('?'); if ((q < 0 ? lp : lp.substring(0, q)).endsWith(".cgx")) offerExtDownload(u); else download(u, ua, cd, mime); });
         applyWebTheme(w);
         tabs.add(t);
@@ -935,10 +948,29 @@ public class MainActivity extends Activity {
         updateCount();
     }
 
+    /** Reopens a tab whose renderer died, in a new tab at the same address. */
+    void handleRendererGone(final Tab dead) {
+        final String url = dead.url;
+        final boolean incog = dead.incognito;
+        runOnUiThread(() -> {
+            try { newTab(url == null ? HOME : url, incog); } catch (Throwable ignored) {}
+            try {
+                tabs.remove(dead);
+                dead.dead = true;
+                dead.wv.stopLoading();
+                dead.wv.destroy();
+            } catch (Throwable ignored) {}
+            toast("الصفحة دي وقعت، فتحناها في تبويب جديد");
+            updateCount();
+        });
+    }
+
     void closeTab(Tab t) {
         int i = tabs.indexOf(t);
+        if (t == cur && !HOME.equals(t.url)) t.thumb = thumb(t);   // last chance: after destroy there is nothing to draw
         tabs.remove(t);
-        t.wv.stopLoading(); t.wv.destroy();
+        t.dead = true;
+        try { t.wv.stopLoading(); t.wv.destroy(); } catch (Throwable ignored) {}
         if (tabs.isEmpty()) { cur = null; newTab(HOME, false); return; }
         if (t == cur) switchTo(tabs.get(Math.max(0, i - 1)));
         updateCount();
@@ -961,6 +993,7 @@ public class MainActivity extends Activity {
     }
 
     Bitmap thumb(Tab t) {
+        if (t == null || t.dead) return t == null ? null : t.thumb;
         try {
             int w = t.wv.getWidth(), h = t.wv.getHeight();
             if (w <= 0 || h <= 0) return t.thumb;
@@ -1100,11 +1133,19 @@ public class MainActivity extends Activity {
             h.setGravity(Gravity.CENTER_VERTICAL);
             h.setPadding(dp(8), dp(2), 0, dp(2));
             String label = HOME.equals(t.url) ? (t.incognito ? "تصفح خفي" : "كومانجو") : (t.title == null || t.title.isEmpty() ? t.url : t.title);
+            if (t.incognito && !HOME.equals(t.url)) {
+                // a page title alone does not say the tab is incognito, and that is the one thing to know here
+                TextView badge = Ds.text(this, "خفي", 10, 0xFF0B1017, true);
+                badge.setBackground(Ds.round(0xFF8AA6C8, 8, this));
+                badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+                h.addView(badge);
+            }
             TextView tt = Ds.text(this, label, 13, t.incognito ? 0xFFE6ECF4 : Ds.text(), true);
-            tt.setSingleLine(true); tt.setEllipsize(TextUtils.TruncateAt.END);
+            tt.setMaxLines(1); tt.setEllipsize(TextUtils.TruncateAt.END);
             h.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
             h.addView(iconBtn(R.drawable.ic_close, t.incognito ? 0xFFE6ECF4 : Ds.text(), 36, 9, v -> { closeTab(t); if (overlay != null) showTabs(); }));
-            card.addView(h);
+            // the row must span the card: with a wrap-content row the weighted title has no space to take
+            card.addView(h, new LinearLayout.LayoutParams(-1, -2));
             View thumbV;
             if (t.thumb != null && !HOME.equals(t.url)) { ImageView im = new ImageView(this); im.setScaleType(ImageView.ScaleType.CENTER_CROP); im.setImageBitmap(t.thumb); im.setBackground(Ds.round(Ds.field(), 12, this)); im.setClipToOutline(true); thumbV = im; }
             else {
@@ -1180,7 +1221,7 @@ public class MainActivity extends Activity {
         if (tabs.isEmpty()) return;
         dlg().setTitle("إغلاق كل التبويبات؟")
             .setMessage("هيتقفل " + tabs.size() + " تبويب.")
-            .setPositiveButton("إغلاق الكل", (d, w) -> { for (Tab t : new ArrayList<>(tabs)) { tabs.remove(t); t.wv.destroy(); } cur = null; newTab(HOME, false); })
+            .setPositiveButton("إغلاق الكل", (d, w) -> { for (Tab t : new ArrayList<>(tabs)) { tabs.remove(t); t.dead = true; try { t.wv.destroy(); } catch (Throwable ignored) {} } cur = null; newTab(HOME, false); })
             .setNegativeButton("إلغاء", null).show();
     }
 
@@ -1353,44 +1394,90 @@ public class MainActivity extends Activity {
 
     void showDownloads() {
         LinearLayout box = openOverlay("التحميلات");
-        final DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        final List<long[]> ids = new ArrayList<>();
-        final List<String[]> info = new ArrayList<>();
+        List<Dls.Rec> recs = Dls.parse(store.sp.getString("dlused", ""));
+        if (recs.isEmpty()) {
+            // the list only knows what this build started; files from an older build are still in Downloads
+            TextView e = Ds.text(this, "مفيش تحميلات في السجل. أي ملف نزّلته قبل التحديث لسه موجود في مجلد التنزيلات.", 15, Ds.muted(), false);
+            e.setPadding(dp(24), dp(24), dp(24), dp(24));
+            box.addView(e);
+            return;
+        }
+        box.addView(downloadsList(recs, downloadStatuses(recs)), new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView hint = Ds.text(this, "اضغط الملف اللي خلص لفتحه، واللي فشل لإعادة المحاولة. اضغط مطولا للحذف.", 12, Ds.muted(), false);
+        hint.setGravity(Gravity.CENTER); hint.setPadding(dp(16), dp(10), dp(16), dp(10));
+        box.addView(hint);
+    }
+
+    /** Status for our own ids only, so the screen never lists what other apps downloaded. */
+    Map<Long, String[]> downloadStatuses(List<Dls.Rec> recs) {
+        Map<Long, String[]> out = new HashMap<>();
+        long[] ids = new long[recs.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = recs.get(i).id;
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         android.database.Cursor c = null;
         try {
-            c = dm.query(new DownloadManager.Query());
+            c = dm.query(new DownloadManager.Query().setFilterById(ids));
             while (c != null && c.moveToNext()) {
                 long id = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID));
                 int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                long tot = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
                 long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                String name = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE));
-                String s = st == DownloadManager.STATUS_SUCCESSFUL ? "تم التحميل" : st == DownloadManager.STATUS_FAILED ? "فشل" :
-                    st == DownloadManager.STATUS_PAUSED ? "متوقف" : (tot > 0 ? "جاري التحميل " + (done * 100 / tot) + "%" : "جاري التحميل");
-                if (tot > 0) s += " • " + android.text.format.Formatter.formatShortFileSize(this, tot);
-                ids.add(new long[]{id, st}); info.add(new String[]{name == null ? "ملف" : name, s});
+                long tot = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                int why = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                String sub = Dls.status(st, done, tot, why);
+                if (tot > 0) sub += " • " + android.text.format.Formatter.formatShortFileSize(this, tot);
+                out.put(id, new String[]{sub, String.valueOf(st)});
             }
-        } catch (Exception ignored) {} finally { if (c != null) c.close(); }
-        if (ids.isEmpty()) { TextView e = Ds.text(this, "مفيش تحميلات لسه", 15, Ds.muted(), false); e.setPadding(dp(24), dp(24), dp(24), dp(24)); box.addView(e); }
+        } catch (Throwable ignored) {} finally { if (c != null) c.close(); }
+        return out;
+    }
+
+    /** The rows themselves, so the screen can be rendered and reviewed without the system's download database. */
+    View downloadsList(final List<Dls.Rec> recs, final Map<Long, String[]> st) {
+        final DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         ScrollView sv = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < ids.size(); i++) {
-            final long[] d = ids.get(i);
-            View r = row(R.drawable.ic_download, info.get(i)[0], info.get(i)[1], v -> {
-                if (d[1] != DownloadManager.STATUS_SUCCESSFUL) { toast("لسه ما خلصش"); return; }
-                try {
-                    Uri u = dm.getUriForDownloadedFile(d[0]);
-                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, dm.getMimeTypeForDownloadedFile(d[0])).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                } catch (Exception e) { toast("لا يوجد تطبيق لفتح الملف"); }
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        for (final Dls.Rec rec : recs) {
+            final String[] state = st.get(rec.id);
+            View r = row(R.drawable.ic_download, rec.name, state == null ? "مش موجود في تحميلات النظام" : state[0],
+                v -> downloadRowTap(rec, state));
+            r.setOnLongClickListener(v -> {
+                forgetDownload(rec.id);
+                try { dm.remove(rec.id); } catch (Throwable ignored) {}
+                showDownloads();
+                return true;
             });
-            r.setOnLongClickListener(v -> { dm.remove(d[0]); showDownloads(); return true; });
             col.addView(r);
         }
         sv.addView(col);
-        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (!ids.isEmpty()) { TextView hint = Ds.text(this, "اضغط مطولا للحذف", 12, Ds.muted(), false); hint.setGravity(Gravity.CENTER); hint.setPadding(0, dp(10), 0, dp(10)); box.addView(hint); }
+        return sv;
     }
 
+    /** Tap a finished file to open it, a failed one to try again, a paused one to carry on. */
+    void downloadRowTap(Dls.Rec rec, String[] state) {
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        int st = state == null ? -1 : Integer.parseInt(state[1]);
+        if (st == DownloadManager.STATUS_SUCCESSFUL) {
+            try {
+                Uri u = dm.getUriForDownloadedFile(rec.id);
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, dm.getMimeTypeForDownloadedFile(rec.id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            } catch (Exception e) { toast("لا يوجد تطبيق لفتح الملف"); }
+            return;
+        }
+        if (st == DownloadManager.STATUS_FAILED) {
+            if (rec.url.isEmpty()) { toast("مش عارف رابط الملف، نزّله تاني من الصفحة"); return; }
+            toast("بنعيد المحاولة");
+            enqueueAt(rec.url, downloadPath(Dl.clean(rec.name)), null, null);
+            showDownloads();
+            return;
+        }
+        if (st == DownloadManager.STATUS_PAUSED) {
+            // DownloadManager has no resume call: a paused download carries on by itself when its condition clears
+            toast("التحميل مستني الشبكة وهيكمل لوحده. مش عايز تستنى؟ اضغط مطولا للحذف");
+            return;
+        }
+        toast(st < 0 ? "الملف اتشال من النظام" : "لسه بينزل");
+    }
 
     // ================= web settings, permissions, dialogs =================
     static final String CHROME_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
@@ -1712,6 +1799,11 @@ public class MainActivity extends Activity {
         ContentFilter.load(this, f.toArray(new String[0]), () -> runOnUiThread(() -> { reinstallAll(); if (overlay != null && ntp == null) { /* settings stay open */ } }));
     }
 
+    /** The version the package actually carries, so the about screen cannot drift from the build. */
+    String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Throwable t) { return ""; }
+    }
+
     View aboutView() {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER); head.setPadding(0, dp(18), 0, 0);
@@ -1720,7 +1812,7 @@ public class MainActivity extends Activity {
         box.addView(head, new LinearLayout.LayoutParams(-1, -2));
         TextView nm = Ds.text(this, "كومانجو", 20, Ds.text(), true); nm.setGravity(Gravity.CENTER); nm.setPadding(0, dp(8), 0, 0);
         box.addView(nm);
-        TextView tv = Ds.text(this, "الإصدار 0.4.0\nمتصفح مبني على Android WebView بدون إعلانات داخل التطبيق.\n\nالتراخيص:\n• كومانجو: GPLv3\n• EasyList وEasyPrivacy: GPLv3+ / CC BY-SA 3.0\n• قائمة النطاقات: Yoyo ad servers\n• تحميل الفيديو: youtubedl-android وyt-dlp وFFmpeg (GPLv3 / Unlicense)\n• الخط: IBM Plex Sans Arabic (OFL)\n• androidx.webkit: Apache 2.0", 14, Ds.night() ? Ds.text() : Ds.text(), false);
+        TextView tv = Ds.text(this, "الإصدار " + versionName() + "\nمتصفح مبني على Android WebView بدون إعلانات داخل التطبيق.\n\nالتراخيص:\n• كومانجو: GPLv3\n• EasyList وEasyPrivacy: GPLv3+ / CC BY-SA 3.0\n• قائمة النطاقات: Yoyo ad servers\n• تحميل الفيديو: youtubedl-android وyt-dlp وFFmpeg (GPLv3 / Unlicense)\n• الخط: IBM Plex Sans Arabic (OFL)\n• androidx.webkit: Apache 2.0", 14, Ds.night() ? Ds.text() : Ds.text(), false);
         tv.setPadding(dp(24), dp(12), dp(24), dp(24));
         box.addView(tv);
         ScrollView sv = new ScrollView(this); sv.addView(box);
@@ -1984,7 +2076,14 @@ public class MainActivity extends Activity {
         box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
-    void closeFind() { findBar.setVisibility(View.GONE); if (cur != null) cur.wv.clearMatches(); }
+    void closeFind() { findBar.setVisibility(View.GONE); if (cur != null) cur.wv.clearMatches(); if (findCount != null) findCount.setText(""); }
+
+    /** "3/17" in the find bar, or a plain no-results word; silent while the box is empty. */
+    void setFindCount(int total, int index) {
+        if (findCount == null) return;
+        if (total <= 0) { findCount.setText(findBox == null || findBox.getText().length() == 0 ? "" : "مفيش"); return; }
+        findCount.setText((index + 1) + "/" + total);
+    }
 
     // ================= downloads (system DownloadManager for plain files) =================
     /** Entry point for every plain-file download. Asks for the permissions a real phone needs, then queues it. */
@@ -2008,21 +2107,51 @@ public class MainActivity extends Activity {
 
     /** Downloads/<folder>/<name> with -1, -2 … added, so downloading the same file twice cannot collide. */
     String downloadPath(String name) {
-        String fd = store.sp.getString("dlfolder", "");
-        if (fd == null) fd = "";
-        fd = fd.replaceAll("^/+|/+$", "").replace("..", "");
-        String base = name, ext = "";
-        int dot = name.lastIndexOf('.');
-        if (dot > 0 && dot < name.length() - 1) { base = name.substring(0, dot); ext = name.substring(dot); }
-        String rel = fd.isEmpty() ? name : fd + "/" + name;
-        java.io.File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        for (int i = 1; i < 100 && new java.io.File(pub, rel).exists(); i++) rel = (fd.isEmpty() ? "" : fd + "/") + base + "-" + i + ext;
-        return rel;
+        return Dl.unique(store.sp.getString("dlfolder", ""), name, dlTaken(),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS));
+    }
+
+    /** The names we already handed to DownloadManager, so a repeat download cannot collide. */
+    java.util.Set<String> dlTaken() {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        for (Dls.Rec r : Dls.parse(store.sp.getString("dlused", ""))) s.add(r.name);
+        return s;
+    }
+
+    void rememberDownload(long id, String rel, String url) {
+        List<Dls.Rec> recs = new ArrayList<>();
+        recs.add(new Dls.Rec(id, rel, url));
+        for (Dls.Rec r : Dls.parse(store.sp.getString("dlused", ""))) if (r.id != id && !r.name.equals(rel)) recs.add(r);
+        store.sp.edit().putString("dlused", Dls.join(recs, 40)).putString("dlname_" + id, rel).apply();
+    }
+
+    /** Drops one record from the list, without touching the file itself. */
+    void forgetDownload(long id) {
+        List<Dls.Rec> keep = new ArrayList<>();
+        for (Dls.Rec r : Dls.parse(store.sp.getString("dlused", ""))) if (r.id != id) keep.add(r);
+        store.sp.edit().putString("dlused", Dls.join(keep, 40)).remove("dlname_" + id).apply();
+    }
+
+    /** True when the active connection is Wi-Fi. Anything unknown counts as Wi-Fi so we never warn wrongly. */
+    boolean onWifi() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            if (ni == null || !ni.isConnected()) return true;
+            return ni.getType() == android.net.ConnectivityManager.TYPE_WIFI
+                || ni.getType() == android.net.ConnectivityManager.TYPE_ETHERNET;
+        } catch (Throwable t) { return true; }
     }
 
     void enqueueDownload(String url, String ua, String cd, String mime) {
+        String name = Dl.withExtension(Dl.clean(URLUtil.guessFileName(url, cd, mime)), mime);
+        if (name.isEmpty()) name = "download";
+        enqueueAt(url, downloadPath(name), mime, ua);
+    }
+
+    /** Queues one file at an exact path, and remembers it so the downloads screen can list and retry it. */
+    void enqueueAt(String url, String rel, String mime, String ua) {
         try {
-            String rel = downloadPath(URLUtil.guessFileName(url, cd, mime));
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
             if (mime != null && !mime.isEmpty()) r.setMimeType(mime);
             if (ua != null && !ua.isEmpty()) r.addRequestHeader("User-Agent", ua);
@@ -2033,7 +2162,8 @@ public class MainActivity extends Activity {
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, rel);
             long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
             dlNames.put(id, rel);
-            toast("بدأ التحميل: " + rel);
+            rememberDownload(id, rel, url);
+            toast((Dl.waitsForWifi(store.flag("wifionly", false), onWifi()) ? "التحميل مستني واي فاي: " : "بدأ التحميل: ") + rel);
         } catch (Throwable e) {
             String m = String.valueOf(e.getMessage());
             toast("تعذر بدء التحميل" + (m == null || m.isEmpty() ? "" : "\n" + m));
@@ -2049,13 +2179,17 @@ public class MainActivity extends Activity {
             try {
                 if (!c.moveToFirst()) return;
                 int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                String label = name != null ? name : String.valueOf(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)));
+                // the in-memory name is gone if the browser was killed while the download ran, so the stored one is the fallback
+                String label = name;
+                if (label == null) label = store.sp.getString("dlname_" + id, null);
+                if (label == null) label = String.valueOf(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)));
                 if (st == DownloadManager.STATUS_SUCCESSFUL) { toast("تم التحميل: " + label); return; }
                 if (st == DownloadManager.STATUS_FAILED) {
                     int why = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
                     toast("فشل التحميل: " + whyText(why) + "\n" + label);
                 }
             } finally { c.close(); }
+            store.sp.edit().remove("dlname_" + id).apply();
         } catch (Throwable ignored) {}
     }
 
