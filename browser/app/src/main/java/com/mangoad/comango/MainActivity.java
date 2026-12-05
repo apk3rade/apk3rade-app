@@ -107,6 +107,9 @@ public class MainActivity extends Activity {
     LinearLayout ytBar;
     TextView ytSpeed;
     ImageView ytAudio;
+    /** The short offer on a video page: the video, or just its sound. */
+    View videoToast;
+    String videoToastUrl;
     TextView tabsCount;
     FrameLayout tabsBtn;
     ProgressBar progress;
@@ -532,6 +535,61 @@ public class MainActivity extends Activity {
     }
 
     /** The same switch that sits in settings, one tap away from the video. */
+    /**
+     * A short offer on a video page: the video, or just its sound. It shows once per video, fades on
+     * its own after a couple of seconds, and its buttons open the downloader with the row already
+     * chosen. A second is too short to read and reach for, so it stays for two and a half.
+     */
+    void maybeVideoToast(String url) {
+        if (url == null || !isVideoPage(url)) return;
+        if (url.equals(videoToastUrl)) return;
+        if (cur != null && cur.incognito) return;
+        videoToastUrl = url;
+        if (videoToast != null && videoToast.getParent() != null) ((ViewGroup) videoToast.getParent()).removeView(videoToast);
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        pill.setPadding(dp(14), dp(8), dp(8), dp(8));
+        GradientDrawable bg = Ds.round(Ds.surface(), 22, this); bg.setStroke(dp(1), Ds.primary());
+        pill.setBackground(bg);
+        pill.setElevation(dp(6));
+        TextView label = Ds.text(this, "تحميل الفيديو؟", 12, Ds.muted(), false);
+        label.setPadding(0, 0, dp(10), 0);
+        pill.addView(label);
+        TextView vid = Ds.text(this, "فيديو", 13, Ds.primary(), true);
+        vid.setPadding(dp(10), dp(6), dp(10), dp(6));
+        vid.setOnClickListener(v -> openDownloader(url, "video"));
+        pill.addView(vid);
+        TextView aud = Ds.text(this, "صوت", 13, Ds.primary(), true);
+        aud.setPadding(dp(10), dp(6), dp(10), dp(6));
+        aud.setOnClickListener(v -> openDownloader(url, "audio"));
+        pill.addView(aud);
+        videoToast = pill;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(dp(16), dp(16), dp(16), dp(96));
+        content.addView(pill, lp);
+        pill.setAlpha(0f);
+        pill.animate().alpha(1f).setDuration(160).start();
+        ui.postDelayed(() -> hideVideoToast(pill), 2500);
+    }
+
+    void hideVideoToast(View pill) {
+        if (pill == null || pill.getParent() == null) return;
+        pill.animate().alpha(0f).setDuration(220).withEndAction(() -> {
+            if (pill.getParent() instanceof ViewGroup) ((ViewGroup) pill.getParent()).removeView(pill);
+            if (videoToast == pill) videoToast = null;
+        }).start();
+    }
+
+    void openDownloader(String url, String pick) {
+        hideVideoToast(videoToast);
+        try {
+            startActivity(new Intent(this, DownloaderActivity.class)
+                .putExtra(Intent.EXTRA_TEXT, url)
+                .putExtra(DownloaderActivity.EXTRA_PICK, pick));
+        } catch (Throwable t) { toast("تعذر فتح شاشة التحميل"); }
+    }
+
     void toggleBgAudio() {
         bgAudio = !bgAudio;
         store.setFlag("bg_audio", bgAudio);
@@ -1076,7 +1134,7 @@ public class MainActivity extends Activity {
                 t.url = u; t.title = v.getTitle() == null ? u : v.getTitle(); injectFallback(t, u);
                 if (t == cur) applySpeed();
                 if (t == cur && adblock && isTranslated(u)) checkTranslationLanded(t);
-                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); }
+                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); maybeVideoToast(u); }
                 if (!t.incognito && u != null && u.startsWith("http")) store.addFront("history", t.title, u, 500);
             }
         });

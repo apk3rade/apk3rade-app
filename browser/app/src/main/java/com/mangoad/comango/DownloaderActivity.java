@@ -60,6 +60,11 @@ public class DownloaderActivity extends Activity {
     volatile boolean busy;
     /** A download waiting on the storage permission answer, so the service never starts before the grant lands. */
     String pendingStart;
+    /** Came from the home-screen tile: take the clipboard link and start looking at it straight away. */
+    static final String EXTRA_FROM_WIDGET = "from_widget";
+    /** Which row to preselect once the formats are known: "video" or "audio". */
+    static final String EXTRA_PICK = "pick";
+    String pendingPick;
 
     int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
@@ -83,9 +88,13 @@ public class DownloaderActivity extends Activity {
 
     void handleIntent(Intent i) {
         String t = null;
+        boolean fromWidget = false;
         if (i != null) {
             t = i.getStringExtra(Intent.EXTRA_TEXT);
             if (t == null && i.getData() != null) t = i.getData().toString();
+            fromWidget = i.getBooleanExtra(EXTRA_FROM_WIDGET, false);
+            String pick = i.getStringExtra(EXTRA_PICK);
+            if (pick != null) pendingPick = pick;
         }
         String u = extractUrl(t);
         if (u == null) {
@@ -94,7 +103,8 @@ public class DownloaderActivity extends Activity {
                 if (cm.hasPrimaryClip()) { ClipData d = cm.getPrimaryClip(); if (d != null && d.getItemCount() > 0) u = extractUrl(String.valueOf(d.getItemAt(0).getText())); }
             } catch (Exception ignored) {}
         }
-        if (u != null) { link.setText(u); if (t != null && extractUrl(t) != null) analyze(); }
+        // a link handed to the screen is analysed at once; the widget asks for the same thing from the clipboard
+        if (u != null) { link.setText(u); if (fromWidget || (t != null && extractUrl(t) != null)) analyze(); }
     }
 
     static String extractUrl(String s) {
@@ -405,7 +415,7 @@ public class DownloaderActivity extends Activity {
         addChoice("mp3", "MP3 (أعلى جودة)", rows, keys);
         addChoice("m4a", "M4A (الصوت الأصلي)", rows, keys);
         // default: whatever was picked last time if it is still on offer, else the top video quality
-        pick(preferred(keys, prefs().getString("dl_quality", "")), rows, keys);
+        pick(preferred(keys, prefs().getString("dl_quality", ""), pendingPick), rows, keys);
         dlBtn.setVisibility(View.VISIBLE);
     }
 
@@ -455,12 +465,22 @@ public class DownloaderActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); if (DownloadService.listener == dlListener) DownloadService.listener = null; }
 
-    /** The quality to preselect: the one saved from a past download when it is still offered, else the first. */
-    static String preferred(List<String> keys, String saved) {
+    /**
+     * The quality to preselect: what the caller asked for (the toast's "صوت" or "فيديو"), else the one
+     * saved from a past download when it is still offered, else the first row.
+     */
+    static String preferred(List<String> keys, String saved, String want) {
         if (keys == null || keys.isEmpty()) return "";
+        if ("audio".equals(want)) {
+            if (keys.contains("mp3")) return "mp3";
+            if (keys.contains("m4a")) return "m4a";
+        }
+        if ("video".equals(want)) for (String k : keys) if (k.startsWith("v:")) return k;
         if (saved != null && !saved.isEmpty() && keys.contains(saved)) return saved;
         return keys.get(0);
     }
+
+    static String preferred(List<String> keys, String saved) { return preferred(keys, saved, null); }
 
     android.content.SharedPreferences prefs() { return getSharedPreferences("mb", MODE_PRIVATE); }
 
