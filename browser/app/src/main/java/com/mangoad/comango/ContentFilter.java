@@ -229,7 +229,9 @@ final class ContentFilter {
      */
     static final String[] APP_PROMO_LABELS = {
         "تشغيل في التطبيق", "فتح في التطبيق", "فتح التطبيق", "متابعة في التطبيق",
-        "Open in app", "Open app", "Use the app", "Continue in app",
+        "افتح تطبيق يوتيوب", "افتح يوتيوب", "فتح تطبيق يوتيوب", "تشغيل في يوتيوب",
+        "Open in app", "Open app", "Use the app", "Continue in app", "Open YouTube app",
+        "Open the YouTube app", "Open in YouTube", "Use the YouTube app",
         "Ouvrir dans l'app", "Abrir en la aplicación", "Uygulamada aç"
     };
 
@@ -248,9 +250,13 @@ final class ContentFilter {
             + "var apScan=function(){var n=document.querySelectorAll('a,button,div[role=\"button\"],ytm-button-renderer');"
             + "for(var i=0;i<n.length;i++){var e=n[i];if(e.__cmgap)continue;var t=(e.textContent||'').trim();"
             + "if(t.length>32||!APP.test(t))continue;e.__cmgap=1;"
-            + "var p=null;try{p=e.closest('ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"]')}catch(x){}"
-            + "if(p){apHide(p);continue;}"
+            + "var p=null;try{p=e.closest('ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"],tp-yt-paper-dialog,ytd-popup-container,ytm-popup-container,[role=\"dialog\"]')}catch(x){}"
+            + "if(p){apHide(p);"
+            // a dialog leaves its backdrop behind: a dimmed page with nothing on it looks like a bug
+            + "var bd=document.querySelectorAll('tp-yt-iron-overlay-backdrop,iron-overlay-backdrop,.ytp-popup-backdrop');"
+            + "for(var b=0;b<bd.length;b++)apHide(bd[b]);continue;}"
             + "var q=e.parentElement;if(q&&(q.textContent||'').trim().length<48)apHide(q);else apHide(e);}};"
+            + "try{window.__cmgAppPromoScan=apScan}catch(x){}"
             + "apScan();setInterval(apScan,900);";
     }
 
@@ -289,7 +295,8 @@ final class ContentFilter {
             + "if(p)pmHide(p);else{var q=e.parentElement;if(q&&(q.textContent||'').trim().length<120)pmHide(q);else pmHide(e);}}"
             + "var w=document.querySelector('ytd-enforcement-message-view-model');"
             + "if(w){var v=document.querySelector('video');if(v&&v.paused){try{v.play()}catch(x){}}}"
-            + "};pmScan();setInterval(pmScan,900);";
+            + "};try{window.__cmgPremiumScan=pmScan}catch(x){}"
+            + "pmScan();setInterval(pmScan,900);";
     }
 
     /** YouTube, Facebook/Instagram and TikTok clean-up. The YouTube selectors come from Rules, so a

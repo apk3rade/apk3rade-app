@@ -1028,9 +1028,33 @@ public class MainActivity extends Activity {
     }
 
     /** Turns an Android intent:// URL into the plain web URL it wraps, so the page stays in the browser. */
+    /**
+     * Every scheme that would open the official YouTube app, or push the user to the Play Store to
+     * install it. Nothing here is ever handed to another app: a link that carries a video is turned
+     * into its web page, and the rest is dropped.
+     */
+    static boolean leavesForYoutube(String u) {
+        if (u == null) return false;
+        String s = u.toLowerCase(java.util.Locale.US);
+        if (s.startsWith("youtube:") || s.startsWith("vnd.youtube:")) return true;
+        if (s.startsWith("market://")) return s.contains("youtube");
+        if (s.startsWith("intent:")) return s.contains("com.google.android.youtube") || s.contains("package=youtube")
+            || s.contains("scheme=youtube") || s.contains("vnd.youtube");
+        return false;
+    }
+
     static String intentToWeb(String u) {
         if (u == null) return null;
         try {
+            if (u.startsWith("youtube:") && !u.startsWith("youtube://watch") && !u.startsWith("youtube://www.") && !u.startsWith("youtube://m.")) {
+                int q = u.indexOf("v=");
+                if (q > 0) return "https://m.youtube.com/watch?v=" + u.substring(q + 2).split("[&#]")[0];
+            }
+            if (u.startsWith("youtube://")) {
+                String rest = u.substring("youtube://".length());
+                if (rest.startsWith("www.youtube.com/") || rest.startsWith("m.youtube.com/")) return "https://" + rest;
+                if (rest.startsWith("watch")) return "https://m.youtube.com/" + rest;
+            }
             if (u.startsWith("vnd.youtube:")) {
                 int q = u.indexOf("v=");
                 return q > 0 ? "https://m.youtube.com/watch?v=" + u.substring(q + 2).split("[&#]")[0] : null;
@@ -1104,10 +1128,11 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("about:") || u.startsWith("data:")) return false;
-                // YouTube's "open in app" links are intent:// URLs; keep the user in the browser and load the web page instead
+                // Anything that would hand the video to the YouTube app, or to the Play Store to install it,
+                // stays here: the same video is loaded as a page instead, and the nudge is dropped silently.
                 String web = intentToWeb(u);
-                if (web != null) { v.loadUrl(web); return true; }
-                if (u.startsWith("intent:") || u.startsWith("vnd.youtube:")) return true;
+                if (web != null && (web.startsWith("http://") || web.startsWith("https://"))) { v.loadUrl(web); return true; }
+                if (leavesForYoutube(u)) return true;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
                 return true;
             }

@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import org.junit.Test;
@@ -101,57 +103,53 @@ public class StoreShotTest {
         save(shot(d.getWindow().getDecorView(), W, H), "store-2-download");
     }
 
-    /** The top of a video page: the real top bar with the video's address, and the strip under it. */
-    @Test public void store2Video() throws Exception {
+    /** A phone-aspect card: the element at its real size on the app's dark page, the caption under it. */
+    static View card(android.content.Context c, View element, int elementW, int elementH, String caption) {
+        FrameLayout root = new FrameLayout(c);
+        root.setBackgroundColor(0xFF0B1017);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (elementW > 0 && elementH > 0) col.addView(element, new LinearLayout.LayoutParams(elementW, elementH));
+        else col.addView(element, new LinearLayout.LayoutParams(-2, -2));
+        TextView cap = Ds.text(c, caption, 20, 0xFFDCE4EE, false);
+        cap.setGravity(Gravity.CENTER);
+        cap.setMaxWidth(860);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.topMargin = 46;
+        col.addView(cap, cl);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        lp.setMargins(60, 0, 60, 0);
+        root.addView(col, lp);
+        return root;
+    }
+
+    @Test public void store3StripCard() throws Exception {
         if (System.getProperty("render") == null) return;
         MainActivity a = light();
         a.cur.url = "https://youtu.be/dQw4w9WgXcQ";
-        a.switchTo(a.cur);
-        a.urlBox.clearFocus();
-        a.urlBox.setText(a.cur.url);
-        a.updateYtBar();
-        Bitmap full = shot(a.getWindow().getDecorView(), W, H);
-        save(Bitmap.createBitmap(full, 0, 0, W, 540), "store-2-video");
-        full.recycle();
-    }
-
-    /** The strip on its own, as a card. */
-    @Test public void store3Strip() throws Exception {
-        if (System.getProperty("render") == null) return;
-        MainActivity a = light();
-        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
         a.updateYtBar();
         View bar = a.ytBar;
         if (bar.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) bar.getParent()).removeView(bar);
-        FrameLayout holder = new FrameLayout(a);
-        holder.setBackgroundColor(0xFF0B1017);
-        holder.addView(bar, new FrameLayout.LayoutParams(900, 130, Gravity.CENTER));
-        save(shot(holder, W, 608), "store-3-strip");
+        save(shot(card(a, bar, 980, 132, "سرعة التشغيل والصوت في الخلفية والتحميل، في شريط واحد فوق أي فيديو."), W, H), "store-3-strip");
     }
 
-    /** The widget tile at the size the launcher gives it, on the app's own background. */
-    @Test public void store4Widget() throws Exception {
-        if (System.getProperty("render") == null) return;
-        FrameLayout holder = new FrameLayout(RuntimeEnvironment.getApplication());
-        holder.setBackgroundColor(0xFF0B1017);
-        View tile = WidgetProvider.views(RuntimeEnvironment.getApplication()).apply(RuntimeEnvironment.getApplication(), holder);
-        holder.addView(tile, new FrameLayout.LayoutParams(820, 216, Gravity.CENTER));
-        save(shot(holder, W, 608), "store-4-widget");
-    }
-
-    /** The offer on its own, as a card. */
-    @Test public void store5Offer() throws Exception {
+    @Test public void store4OfferCard() throws Exception {
         if (System.getProperty("render") == null) return;
         MainActivity a = light();
-        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.cur.url = "https://youtu.be/dQw4w9WgXcQ";
         a.maybeVideoToast(a.cur.url);
         View pill = a.videoToast;
         pill.setAlpha(1f);
         if (pill.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) pill.getParent()).removeView(pill);
-        FrameLayout holder = new FrameLayout(a);
-        holder.setBackgroundColor(0xFF0B1017);
-        holder.addView(pill, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        save(shot(holder, W, 608), "store-5-offer");
+        save(shot(card(a, pill, 0, 0, "أول ما يفتح الفيديو بيسألك: الفيديو ولا الصوت بس؟"), W, H), "store-4-offer");
+    }
+
+    @Test public void store5WidgetCard() throws Exception {
+        if (System.getProperty("render") == null) return;
+        android.content.Context c = RuntimeEnvironment.getApplication();
+        View tile = WidgetProvider.views(c).apply(c, new FrameLayout(c));
+        save(shot(card(c, tile, 820, 216, "ويدجت على الشاشة الرئيسية: انسخ الرابط واضغط، التحميل يبدأ لوحده."), W, H), "store-5-widget");
     }
 
     @Test public void store3Settings() throws Exception {
