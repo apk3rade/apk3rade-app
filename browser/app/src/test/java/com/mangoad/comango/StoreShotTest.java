@@ -2,7 +2,9 @@ package com.mangoad.comango;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import java.io.File;
 import java.io.FileOutputStream;
 import org.junit.Test;
@@ -68,8 +70,8 @@ public class StoreShotTest {
     @Test public void store1Home() throws Exception {
         if (System.getProperty("render") == null) return;
         MainActivity a = light();
-        a.monthCount = 12840;
-        a.blockedCount = 12840;
+        a.monthCount = 0;      // a fresh install has blocked nothing yet: no invented numbers
+        a.blockedCount = 0;
         save(shot(a.buildNtp(false), W, H), "store-1-home");
     }
 
@@ -97,6 +99,59 @@ public class StoreShotTest {
         set(vi, "formats", fs);
         d.showInfo(vi, null);
         save(shot(d.getWindow().getDecorView(), W, H), "store-2-download");
+    }
+
+    /** The top of a video page: the real top bar with the video's address, and the strip under it. */
+    @Test public void store2Video() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://youtu.be/dQw4w9WgXcQ";
+        a.switchTo(a.cur);
+        a.urlBox.clearFocus();
+        a.urlBox.setText(a.cur.url);
+        a.updateYtBar();
+        Bitmap full = shot(a.getWindow().getDecorView(), W, H);
+        save(Bitmap.createBitmap(full, 0, 0, W, 540), "store-2-video");
+        full.recycle();
+    }
+
+    /** The strip on its own, as a card. */
+    @Test public void store3Strip() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.updateYtBar();
+        View bar = a.ytBar;
+        if (bar.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) bar.getParent()).removeView(bar);
+        FrameLayout holder = new FrameLayout(a);
+        holder.setBackgroundColor(0xFF0B1017);
+        holder.addView(bar, new FrameLayout.LayoutParams(900, 130, Gravity.CENTER));
+        save(shot(holder, W, 608), "store-3-strip");
+    }
+
+    /** The widget tile at the size the launcher gives it, on the app's own background. */
+    @Test public void store4Widget() throws Exception {
+        if (System.getProperty("render") == null) return;
+        FrameLayout holder = new FrameLayout(RuntimeEnvironment.getApplication());
+        holder.setBackgroundColor(0xFF0B1017);
+        View tile = WidgetProvider.views(RuntimeEnvironment.getApplication()).apply(RuntimeEnvironment.getApplication(), holder);
+        holder.addView(tile, new FrameLayout.LayoutParams(820, 216, Gravity.CENTER));
+        save(shot(holder, W, 608), "store-4-widget");
+    }
+
+    /** The offer on its own, as a card. */
+    @Test public void store5Offer() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.maybeVideoToast(a.cur.url);
+        View pill = a.videoToast;
+        pill.setAlpha(1f);
+        if (pill.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) pill.getParent()).removeView(pill);
+        FrameLayout holder = new FrameLayout(a);
+        holder.setBackgroundColor(0xFF0B1017);
+        holder.addView(pill, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        save(shot(holder, W, 608), "store-5-offer");
     }
 
     @Test public void store3Settings() throws Exception {

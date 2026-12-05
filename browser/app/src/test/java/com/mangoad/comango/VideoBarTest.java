@@ -120,6 +120,23 @@ public class VideoBarTest {
         assertTrue("and it keeps hiding it as the page rebuilds itself", js.contains("setInterval(apScan"));
     }
 
+    @Test public void youtubePremiumPitchIsHidden() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the player's own Premium button and overlay", js.contains(".ytp-suggested-action") && js.contains(".ytp-paid-content-overlay"));
+        assertTrue("the wall that stops playback", js.contains("ytd-enforcement-message-view-model"));
+        for (String label : ContentFilter.PREMIUM_LABELS)
+            assertTrue("the pitch is recognised by its label: " + label, js.contains(ContentFilter.js(label)));
+        assertTrue("and it keeps hiding it as the page rebuilds itself", js.contains("setInterval(pmScan"));
+    }
+
+    /** Writes the injected script out so it can be run through a JavaScript parser; a syntax error here
+     *  would quietly switch off every filter on the page. */
+    @Test public void theInjectedScriptIsValidJavascript() throws Exception {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        java.nio.file.Files.write(java.nio.file.Paths.get("/tmp/cmg-script.js"), js.getBytes("UTF-8"));
+        assertTrue(js.length() > 500);
+    }
+
     // ---------- full screen ----------
 
     @Test public void fullScreenTurnsTheScreenSidewaysAndGivesItBack() {

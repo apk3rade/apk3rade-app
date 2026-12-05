@@ -254,6 +254,44 @@ final class ContentFilter {
             + "apScan();setInterval(apScan,900);";
     }
 
+    /**
+     * The words YouTube writes on its Premium pitch: the button in the player, the banner under it,
+     * the "try Premium" dialog, and the wall that stops playback until you buy. The app already does
+     * what Premium sells - speed, background sound, downloads - so none of that belongs on screen.
+     */
+    static final String[] PREMIUM_LABELS = {
+        "يوتيوب بريميوم", "يوتيوب بريميم", "بريميوم", "بريميم", "جرّب بريميوم", "جرب بريميوم",
+        "اشترك في بريميوم", "اشترك في يوتيوب بريميوم", "YouTube Premium", "Try Premium", "Get Premium",
+        "Premium for free", "Go Premium", "Upgrade to Premium"
+    };
+
+    /**
+     * Hides the Premium pitch wherever it shows up: the player's own button and paid-content overlay,
+     * the promo banners, and any dialog or wall whose text is one of the labels above. The wall that
+     * pauses the video is hidden and the video is nudged back to playing, because a wall that stops
+     * playback and leaves it stopped is worse than the wall.
+     */
+    static String premiumJs() {
+        StringBuilder a = new StringBuilder("[");
+        for (int i = 0; i < PREMIUM_LABELS.length; i++) { if (i > 0) a.append(','); a.append('"').append(js(PREMIUM_LABELS[i])).append('"'); }
+        a.append(']');
+        return "var PML=" + a + ",PMR=new RegExp('('+PML.join('|')+')','i');"
+            + "var pmHide=function(e){try{e.style.setProperty('display','none','important')}catch(x){}};"
+            + "var pmScan=function(){"
+            + "var sel='.ytp-suggested-action,.ytp-paid-content-overlay,.ytp-premium-upsell,ytd-statement-banner-renderer,"
+            + "ytd-mealbar-promo-renderer,ytm-mealbar-promo-renderer,ytd-enforcement-message-view-model';"
+            + "var n=document.querySelectorAll(sel);for(var i=0;i<n.length;i++)pmHide(n[i]);"
+            + "var c=document.querySelectorAll('button,a,div[role=\"button\"],yt-button-renderer,ytm-button-renderer');"
+            + "for(var k=0;k<c.length;k++){var e=c[k];if(e.__cmgpm)continue;var t=(e.textContent||'').trim();"
+            + "if(t.length>48||!PMR.test(t))continue;e.__cmgpm=1;"
+            + "var p=null;try{p=e.closest('tp-yt-paper-dialog,ytd-mealbar-promo-renderer,ytd-statement-banner-renderer,"
+            + "ytd-enforcement-message-view-model,.ytp-popup,.ytp-suggested-action,ytd-popup-container')}catch(x){}"
+            + "if(p)pmHide(p);else{var q=e.parentElement;if(q&&(q.textContent||'').trim().length<120)pmHide(q);else pmHide(e);}}"
+            + "var w=document.querySelector('ytd-enforcement-message-view-model');"
+            + "if(w){var v=document.querySelector('video');if(v&&v.paused){try{v.play()}catch(x){}}}"
+            + "};pmScan();setInterval(pmScan,900);";
+    }
+
     /** YouTube, Facebook/Instagram and TikTok clean-up. The YouTube selectors come from Rules, so a
      *  signed rules update can fix YouTube breakage without a new build. */
     static String siteJs() {
@@ -266,6 +304,7 @@ final class ContentFilter {
             + (shorts.isEmpty() ? "" : "if(NOREELS)add(['" + js(shorts) + "']);")
             + "add(['ytm-app-promo,.app-promo,#app-promo,[class*=\"app-promo\"],[class*=\"AppPromo\"]{display:none!important}']);"
             + appPromoJs()
+            + premiumJs()
         + "var strip=function(o){try{if(o&&typeof o==='object'){delete o.adPlacements;delete o.playerAds;delete o.adSlots;if(o.playerResponse)strip(o.playerResponse);}}catch(e){}return o};"
         + "var oj=JSON.parse;JSON.parse=function(){return strip(oj.apply(this,arguments))};"
         + "var of=Response.prototype.json;Response.prototype.json=function(){return of.apply(this,arguments).then(strip)};"
