@@ -152,6 +152,30 @@ public class StoreShotTest {
         save(shot(card(c, tile, 820, 216, "ويدجت على الشاشة الرئيسية: انسخ الرابط واضغط، التحميل يبدأ لوحده."), W, H), "store-5-widget");
     }
 
+    @Test public void navOnAYouTubeVideo() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.updateYtNav(); a.updateYtBar();
+        save(shot(a.root, W, H), "nav-1-watch");
+    }
+
+    @Test public void navOnTheHomeFeed() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        save(shot(a.root, W, H), "nav-2-home");
+    }
+
+    @Test public void navOnAnotherSite() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://example.com/";
+        a.updateYtNav();
+        save(shot(a.root, W, H), "nav-3-other");
+    }
+
     @Test public void store3Settings() throws Exception {
         if (System.getProperty("render") == null) return;
         MainActivity a = light();

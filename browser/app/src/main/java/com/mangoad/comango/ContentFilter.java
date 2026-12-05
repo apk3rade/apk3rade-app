@@ -194,7 +194,28 @@ final class ContentFilter {
             + "var GEN=" + genericChunks() + ";"
             + "var st=document.createElement('style');st.id='cmg-css';(document.head||document.documentElement).appendChild(st);"
             + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
-            + "add(GEN);" + siteJs() + ytChromeJs() + "}catch(e){}})();";
+            + "add(GEN);" + siteJs() + ytChromeJs() + soundOnJs() + "}catch(e){}})();";
+    }
+
+    /**
+     * Sound without a tap. YouTube opens a video muted, and the web player remembers that state, so
+     * the video starts silent until the speaker icon is pressed. This clears the mute on every video
+     * the page produces and pushes one play attempt per video, which is allowed because the WebView
+     * is set not to require a gesture for media.
+     */
+    static String soundOnJs() {
+        return "(function(){try{"
+            + "var fix=function(v){try{if(v.muted)v.muted=false;if(v.volume<0.99)v.volume=1}catch(e){}};"
+            + "var all=function(){var m=document.querySelectorAll('video');for(var i=0;i<m.length;i++)fix(m[i])};"
+            + "var kick=function(v){try{if(v&&!v.__cmgk){v.__cmgk=1;var p=v.play();if(p&&p.catch)p.catch(function(){})}}catch(e){}};"
+            + "if(!window.__cmgSoundHook){window.__cmgSoundHook=1;"
+            + "document.addEventListener('loadedmetadata',function(e){fix(e.target);kick(e.target)},true);"
+            + "document.addEventListener('play',function(e){fix(e.target)},true);"
+            // the player flips itself back to muted when it changes video: put it back
+            + "document.addEventListener('volumechange',function(e){var v=e.target;if(v&&v.muted)fix(v)},true);}"
+            + "all();setInterval(all,1000);"
+            + "setTimeout(function(){var m=document.querySelectorAll('video');for(var i=0;i<m.length;i++)kick(m[i])},1200);"
+            + "}catch(e){}})();";
     }
 
     /**

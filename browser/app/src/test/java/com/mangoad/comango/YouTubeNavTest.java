@@ -41,6 +41,15 @@ public class YouTubeNavTest {
         assertFalse(MainActivity.isYtNavHere(null, 0));
     }
 
+    @Test public void soundComesOnWithoutATap() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the mute is cleared on every video the page produces", js.contains("v.muted=false"));
+        assertTrue("and the volume is pushed back to full", js.contains("v.volume<0.99"));
+        assertTrue("a video that arrives later is unmuted too", js.contains("loadedmetadata"));
+        assertTrue("the player flipping itself back to muted is undone", js.contains("volumechange"));
+        assertTrue("one play attempt per video, so a pause stays a pause", js.contains("__cmgk"));
+    }
+
     @Test public void theWebsOwnBottomBarIsHidden() {
         String js = ContentFilter.script(new HashSet<String>(), false);
         assertTrue("the page's own bar is hidden so only ours is on screen", js.contains("ytm-pivot-bar-renderer"));
