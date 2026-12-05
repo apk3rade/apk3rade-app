@@ -253,6 +253,13 @@ final class ContentFilter {
         + "for(var i=0;i<m.length;i++){var v=m[i];if(!v.paused&&!v.ended&&v.readyState>=2)return '1';}"
         + "}catch(e){}return '0';})()";
 
+    /** Moves whatever is playing by the given number of seconds, clamped to the video it belongs to. */
+    static String seekJs(int seconds) {
+        return "(function(d){try{var m=document.querySelectorAll('video');"
+            + "for(var i=0;i<m.length;i++){var v=m[i];if(v.duration>0){v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+d));return '1'}}"
+            + "}catch(e){}return '0';})(" + seconds + ");";
+    }
+
     /** True when the video that is open has played to its end, which is what ends a sleep session. */
     static final String MEDIA_ENDED_JS =
         "(function(){try{var m=document.querySelectorAll('video');"

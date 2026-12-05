@@ -655,6 +655,23 @@ public class MainActivity extends Activity {
         {"اشتراكات", "https://m.youtube.com/feed/subscriptions"},
         {"المكتبة", "https://m.youtube.com/feed/library"}
     };
+    /** -1 for the left third of the video, 1 for the right third, 0 for the middle. */
+    static int seekDirection(float x, int width) {
+        if (width <= 0) return 0;
+        if (x < width * 0.35f) return -1;
+        if (x > width * 0.65f) return 1;
+        return 0;
+    }
+
+    void doubleTapSeek(Tab t, float x, int width) {
+        if (t == null || t.dead || !isVideoPage(t.url)) return;
+        int dir = seekDirection(x, width);
+        if (dir == 0) return;
+        int secs = 10 * dir;
+        try { t.wv.evaluateJavascript(ContentFilter.seekJs(secs), null); } catch (Throwable ignored) {}
+        toast(dir < 0 ? "١٠ ثواني لورا" : "١٠ ثواني لقدام");
+    }
+
     /** Where our top bar's search and account buttons go. */
     static final String YT_SEARCH = "https://m.youtube.com/results?search_query=";
     static final String YT_ACCOUNT = "https://m.youtube.com/feed/you";
@@ -1258,6 +1275,20 @@ public class MainActivity extends Activity {
             if (ty == WebView.HitTestResult.SRC_ANCHOR_TYPE || ty == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) { linkMenu(extra); return true; }
             if (ty == WebView.HitTestResult.IMAGE_TYPE) { imageMenu(extra); return true; }
             return false; // plain text: let the page handle selection and the copy bar
+        });
+        // Double tap on a video seeks ten seconds, the way the app does; anywhere else the page gets the tap
+        final long[] tapAt = {0};
+        final float[] tapX = {0}, tapY = {0};
+        w.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() != android.view.MotionEvent.ACTION_DOWN) return false;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - tapAt[0] < 320 && Math.abs(ev.getX() - tapX[0]) < dp(90) && Math.abs(ev.getY() - tapY[0]) < dp(90)) {
+                tapAt[0] = 0;
+                doubleTapSeek(t, ev.getX(), v.getWidth());
+                return true;
+            }
+            tapAt[0] = now; tapX[0] = ev.getX(); tapY[0] = ev.getY();
+            return false;
         });
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {

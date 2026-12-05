@@ -41,6 +41,15 @@ public class YouTubeNavTest {
         assertFalse(MainActivity.isYtNavHere(null, 0));
     }
 
+    @Test public void aDoubleTapSeeksTheWayTheAppDoes() {
+        assertEquals("left third goes back", -1, MainActivity.seekDirection(30f, 1000));
+        assertEquals("right third goes forward", 1, MainActivity.seekDirection(900f, 1000));
+        assertEquals("the middle is not a seek", 0, MainActivity.seekDirection(500f, 1000));
+        assertEquals("no width, no seek", 0, MainActivity.seekDirection(10f, 0));
+        assertTrue(ContentFilter.seekJs(10).contains("currentTime"));
+        assertTrue(ContentFilter.seekJs(-10).contains("( -10 )") || ContentFilter.seekJs(-10).contains("(-10)"));
+    }
+
     @Test public void theShortsSwitchTakesItsSlotWithIt() throws Exception {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
             "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
