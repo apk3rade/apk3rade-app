@@ -105,6 +105,8 @@ public class MainActivity extends Activity {
     TextView shieldBar, trBar;
     /** The strip on a video page: speed, background audio and download, one tap from the video. */
     LinearLayout ytBar;
+    LinearLayout ytNav;
+    final java.util.List<View> ytNavItems = new java.util.ArrayList<>();
     TextView ytSpeed;
     ImageView ytAudio;
     /** The short offer on a video page: the video, or just its sound. */
@@ -406,6 +408,19 @@ public class MainActivity extends Activity {
         // --- content ---
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        // --- YouTube's own bottom bar: ours, because the web drops its bar on a video page ---
+        ytNav = new LinearLayout(this);
+        ytNav.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable nbd = new GradientDrawable(); nbd.setColor(Ds.surface()); nbd.setStroke(dp(1), Ds.muted());
+        ytNav.setBackground(nbd);
+        ytNav.setVisibility(View.GONE);
+        for (int i = 0; i < YT_NAV.length; i++) {
+            final int idx = i;
+            View item = navItem(YT_NAV_ICONS[i], YT_NAV[i][0], v -> onYtNav(idx));
+            ytNav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            ytNavItems.add(item);
+        }
+        root.addView(ytNav, new LinearLayout.LayoutParams(-1, -2));
         // --- find bar ---
         findBar = new LinearLayout(this);
         findBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -597,6 +612,79 @@ public class MainActivity extends Activity {
         if (bgAudio) ui.post(mediaPoll); else stopPlayback();
         updateYtBar();
         toast(bgAudio ? "الصوت هيكمّل لما تسيب التطبيق" : "الصوت هيقف لما تسيب التطبيق");
+    }
+
+    /**
+     * The five destinations of the app's bottom bar, in the app's order, with the app's own labels.
+     * The middle slot is the plus: the app opens its create sheet there, ours opens the downloader,
+     * which is the thing this browser is for.
+     */
+    static final String[][] YT_NAV = {
+        {"الرئيسية", "https://m.youtube.com/"},
+        {"Shorts", "https://m.youtube.com/shorts/"},
+        {"تحميل", ""},
+        {"اشتراكات", "https://m.youtube.com/feed/subscriptions"},
+        {"المكتبة", "https://m.youtube.com/feed/library"}
+    };
+    static final int[] YT_NAV_ICONS = {
+        R.drawable.ic_home, R.drawable.ic_movie, R.drawable.ic_add, R.drawable.ic_bookmark, R.drawable.ic_tab
+    };
+
+    View navItem(int icon, String label, View.OnClickListener c) {
+        LinearLayout it = new LinearLayout(this);
+        it.setOrientation(LinearLayout.VERTICAL);
+        it.setGravity(Gravity.CENTER);
+        it.setPadding(0, dp(7), 0, dp(5));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ds.icon(this, icon, Ds.muted()));
+        it.addView(iv, new LinearLayout.LayoutParams(dp(23), dp(23)));
+        TextView tv = Ds.text(this, label, 10, Ds.muted(), false);
+        tv.setGravity(Gravity.CENTER);
+        it.addView(tv);
+        it.setOnClickListener(c);
+        return it;
+    }
+
+    void onYtNav(int i) {
+        if (cur == null) return;
+        String url = YT_NAV[i][1];
+        if (url.isEmpty()) { openDownloader(null, null); return; }
+        if (cur.url != null && cur.url.equals(url)) { cur.wv.reload(); return; }
+        cur.wv.loadUrl(url);
+    }
+
+    /** The app's bar belongs to YouTube only; on every other site this is still a browser. */
+    void updateYtNav() {
+        if (ytNav == null) return;
+        String u = cur == null ? null : cur.url;
+        boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
+        ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on || ytNavItems.size() < YT_NAV.length) return;
+        for (int i = 0; i < YT_NAV.length; i++) {
+            boolean here = isYtNavHere(u, i);
+            android.view.ViewGroup it = (android.view.ViewGroup) ytNavItems.get(i);
+            ((ImageView) it.getChildAt(0)).setImageDrawable(Ds.icon(this, YT_NAV_ICONS[i], here ? Ds.primary() : Ds.muted()));
+            ((TextView) it.getChildAt(1)).setTextColor(here ? Ds.primary() : Ds.muted());
+        }
+    }
+
+    /** Which tab a YouTube page belongs to, so the bar can light it up. */
+    static boolean isYtNavHere(String u, int i) {
+        if (u == null) return false;
+        try {
+            android.net.Uri x = android.net.Uri.parse(u);
+            String h = x.getHost() == null ? "" : x.getHost().toLowerCase(java.util.Locale.ROOT);
+            String pa = x.getPath() == null ? "" : x.getPath();
+            boolean yt = h.endsWith("youtube.com") || h.equals("youtu.be");
+            if (!yt) return false;
+            switch (i) {
+                case 0: return pa.equals("") || pa.equals("/");
+                case 1: return pa.startsWith("/shorts");
+                case 3: return pa.startsWith("/feed/subscriptions");
+                case 4: return pa.startsWith("/feed/library") || pa.startsWith("/feed/you") || pa.startsWith("/playlist");
+                default: return false;
+            }
+        } catch (Exception e) { return false; }
     }
 
     /** Shown on a video page and nowhere else: on a feed or an article it would just be clutter. */
@@ -1296,7 +1384,7 @@ public class MainActivity extends Activity {
     }
 
     // ================= navigation =================
-    void showUrl(Tab t) { updateDlFab(); updateYtBar();
+    void showUrl(Tab t) { updateDlFab(); updateYtBar(); updateYtNav();
         boolean home = HOME.equals(t.url) || t.url == null || t.url.startsWith("data:");
         // a translated page keeps showing its real address, not Google's proxy address
         String shown = (isTranslated(t.url) && t.originalUrl != null) ? t.originalUrl : t.url;

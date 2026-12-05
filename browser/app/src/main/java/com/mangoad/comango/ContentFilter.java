@@ -194,7 +194,20 @@ final class ContentFilter {
             + "var GEN=" + genericChunks() + ";"
             + "var st=document.createElement('style');st.id='cmg-css';(document.head||document.documentElement).appendChild(st);"
             + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
-            + "add(GEN);" + siteJs() + "}catch(e){}})();";
+            + "add(GEN);" + siteJs() + ytChromeJs() + "}catch(e){}})();";
+    }
+
+    /**
+     * Hides the bottom bar YouTube draws on its own pages, because the app draws its own and two
+     * bars stacked look broken. The header stays until the app's own top bar exists; hiding it now
+     * would take the search entry with it.
+     */
+    static String ytChromeJs() {
+        return "(function(){try{var yc='ytm-pivot-bar-renderer,ytm-mobile-topbar-renderer.ytm-pivot-bar{display:none!important}';"
+            + "var add=function(){try{if(document.getElementById('cmg-ytchrome'))return;"
+            + "var s=document.createElement('style');s.id='cmg-ytchrome';s.textContent=yc;"
+            + "(document.head||document.documentElement).appendChild(s)}catch(x){}};"
+            + "add();setInterval(add,1500);}catch(e){}})();";
     }
 
     /**
