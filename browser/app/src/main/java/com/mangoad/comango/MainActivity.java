@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     LinearLayout ytBar;
     LinearLayout ytNav;
     LinearLayout ytTop;
+    boolean ytMode;            // opened from the YouTube Comango icon: no browser bar, no tabs
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
     boolean sleepDone;
@@ -131,6 +132,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Ds.init(this);
         store = new Store(this);
+        ytMode = getIntent() != null && getIntent().getBooleanExtra("yt_mode", false);
         ext = new Ext(this, store.sp);
         loadStyle();
         AdBlock.hostsOn = store.flag("l_hosts", true);
@@ -483,6 +485,7 @@ public class MainActivity extends Activity {
         content.addView(dlFab, fl);
         setContentView(root);
         applySystemBars();
+        applyYtMode();
     }
     ImageView dlFab;
     LinearLayout sugBox;
@@ -1338,7 +1341,7 @@ public class MainActivity extends Activity {
                 t.url = u; t.title = v.getTitle() == null ? u : v.getTitle(); injectFallback(t, u);
                 if (t == cur) applySpeed();
                 if (t == cur && adblock && isTranslated(u)) checkTranslationLanded(t);
-                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); maybeVideoToast(u); }
+                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); maybeVideoToast(u); if (u != null && u.contains("youtube.com")) maybeYtInstallPrompt(false); }
                 if (!t.incognito && u != null && u.startsWith("http")) store.addFront("history", t.title, u, 500);
             }
         });
@@ -1958,7 +1961,7 @@ public class MainActivity extends Activity {
             Object[][] its = {{R.drawable.ic_add, "تبويب جديد", 0}, {R.drawable.ic_incognito, "تبويب خفي", 1}, {R.drawable.ic_bookmark, "العلامات", 2}, {R.drawable.ic_history, "السجل", 3},
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
-                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}};
+                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -2137,6 +2140,59 @@ public class MainActivity extends Activity {
             case 11: addToHome(); break;
             case 12: showTools(); break;
             case 13: sleepDialog(); break;
+            case 14: maybeYtInstallPrompt(true); break;
+        }
+    }
+
+    /**
+     * YouTube Comango: an icon on the home screen that opens straight into YouTube with our own bars
+     * and no browser chrome. The icon is a real launcher shortcut pinned by the phone itself, not a
+     * pretend one; if the launcher refuses, nothing is promised.
+     */
+    void applyYtMode() {
+        if (!ytMode) return;
+        try { if (pill != null) pill.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        try { if (shieldBtn != null) shieldBtn.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        try { if (tabsBtn != null) tabsBtn.setVisibility(View.GONE); } catch (Throwable ignored) {}
+    }
+
+    void maybeYtInstallPrompt(boolean fromMenu) {
+        if (ytMode && !fromMenu) return;
+        if (!fromMenu && store.flag("yt_install_asked", false)) return;
+        store.setFlag("yt_install_asked", true);
+        dlg().setTitle("تثبيت يوتيوب كومانجو؟")
+            .setMessage("تحب يبقى يوتيوب على الشاشة الرئيسية زي تطبيق؟ هيفتح على طول على يوتيوب، من غير شريط المتصفح، ومن غير إعلانات، ومعه الشريط اللي تحت.")
+            .setPositiveButton("ثبّت", (d, w) -> pinYtShortcut())
+            .setNegativeButton("لا شكرًا", null).show();
+    }
+
+    void pinYtShortcut() {
+        final Intent open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW)
+            .setData(Uri.parse("https://m.youtube.com/")).putExtra("yt_mode", true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                android.content.pm.ShortcutManager sm = (android.content.pm.ShortcutManager) getSystemService(Context.SHORTCUT_SERVICE);
+                if (sm != null && sm.isRequestPinShortcutSupported()) {
+                    android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(this, "yt_comango")
+                        .setShortLabel("يوتيوب كومانجو").setLongLabel("يوتيوب كومانجو")
+                        .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                        .setIntent(open).build();
+                    sm.requestPinShortcut(si, null);
+                    toast("وافق على الإضافة من الرسالة اللي هتطلع");
+                    return;
+                }
+            } catch (Throwable t) { android.util.Log.e("comango", "yt shortcut failed", t); }
+        }
+        try {
+            Intent i = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+            i.putExtra(Intent.EXTRA_SHORTCUT_INTENT, open);
+            i.putExtra(Intent.EXTRA_SHORTCUT_NAME, "يوتيوب كومانجو");
+            i.putExtra("duplicate", false);
+            i.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher));
+            sendBroadcast(i);
+            toast("لو مظهرش على الشاشة، ضيفه من إعدادات اللانشر");
+        } catch (Throwable t) {
+            toast("الشاشة دي مش بتقبل اختصارات من التطبيقات");
         }
     }
 
