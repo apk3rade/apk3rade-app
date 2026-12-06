@@ -87,8 +87,22 @@ public class YouTubeNavTest {
         assertTrue("the page cannot be wider than the screen, or the WebView shrinks the whole page",
             js.contains("overflow-x:hidden"));
         assertTrue("edge to edge, with no gutter the app does not have", js.contains("ytm-rich-item-margin"));
-        assertTrue("the chips row sits straight under our bar, not 48px down",
-            js.contains("ytm-feed-filter-chip-bar-renderer{top:0!important}"));
+        assertTrue("the chips row scrolls with the page, the way the app's does",
+            js.contains("ytm-feed-filter-chip-bar-renderer{position:static!important;top:auto!important}"));
+        assertTrue("and the 50px its wrapper keeps for the old fixed bar is gone, so no strip is left",
+            js.contains(".rich-grid-renderer-header{margin-bottom:0!important}"));
+    }
+
+    @Test public void theFeedIsTwoCardsToARowAndNothingElseIs() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("two columns", js.contains("grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important"));
+        assertTrue("the same container also holds posts and shelves: they take the whole row",
+            js.contains("ytm-rich-item-renderer[data-cmgv=\"0\"]{grid-column:1/-1!important}"));
+        assertTrue("and each cell is tagged by what is in it, not by where it sits",
+            js.contains("yt-lockup-view-model')?'1':'0'"));
+        assertTrue("the compact card: two lines then an ellipsis", js.contains("-webkit-line-clamp:2!important"));
+        assertTrue("no avatar and no menu on the card", js.contains(".ytLockupMetadataViewModelAvatar,.ytLockupMetadataViewModelMenuButton{display:none!important}"));
+        assertTrue("channel and views on one line", js.contains(".ytContentMetadataViewModelMetadataRow{display:block!important;white-space:nowrap!important"));
     }
 
     @Test public void theBrowserBarIsOffTheScreenOnYouTubeAndBackEverywhereElse() throws Exception {

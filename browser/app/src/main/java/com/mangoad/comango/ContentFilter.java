@@ -233,11 +233,36 @@ final class ContentFilter {
             + "+'html,body{overflow-x:hidden!important;max-width:100%!important}'"
             // edge to edge: the web keeps an 8px gutter the app does not have
             + "+'ytm-app,ytm-browse,ytm-tab-renderer,.rich-grid-renderer-contents{padding-left:0!important;padding-right:0!important}'"
-            // the chips row is fixed 48px down, which leaves a strip of scrolling video showing above
-            // it: pinned at the top it sits straight under our bar, the way the app's does
-            + "+'ytm-feed-filter-chip-bar-renderer{top:0!important}'"
-            + "+'ytm-rich-item-renderer{--ytm-rich-item-margin:0px!important}';"
-            + "var add=function(){try{if(document.getElementById('cmg-ytchrome'))return;"
+            // the chips row scrolls with the page, the way the app's own does. It is drawn as if it
+            // were fixed and its wrapper keeps 50px under it to clear a bar that is no longer fixed:
+            // that margin is the empty strip between the chips and the first card, so it goes.
+            + "+'ytm-feed-filter-chip-bar-renderer{position:static!important;top:auto!important}'"
+            + "+'.rich-grid-renderer-header{margin-bottom:0!important}'"
+            + "+'ytm-rich-item-renderer{--ytm-rich-item-margin:0px!important}'"
+            // two cards to a row, the way the app shows its feed. The web serves 16:9 thumbnails, so
+            // the card is the width of half the screen and the picture fills it; nothing is cropped
+            // to a portrait ratio the source image does not have.
+            + "+'.rich-grid-renderer-contents{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:2px!important;row-gap:8px!important}'"
+            + "+'ytm-rich-item-renderer{width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;display:block!important}'"
+            + "+'ytm-rich-item-renderer *{max-width:100%}'"
+            // the same container also holds community posts, shelves and ads, which are not two-up
+            // cards: they take the whole row instead of being squeezed into half of it
+            + "+'ytm-rich-item-renderer[data-cmgv=\"0\"]{grid-column:1/-1!important}'"
+            + "+'ytm-rich-section-renderer{grid-column:1/-1}'"
+            // the compact card: no avatar, no menu, a title that ends in an ellipsis after two lines,
+            // and channel and views on one line under it
+            + "+'.ytLockupMetadataViewModelAvatar,.ytLockupMetadataViewModelMenuButton{display:none!important}'"
+            + "+'.ytLockupMetadataViewModelTextContainer{width:100%!important}'"
+            + "+'.ytLockupMetadataViewModelHeadingReset{height:auto!important;padding:6px 8px 0!important}'"
+            + "+'.ytLockupMetadataViewModelTitle span{-webkit-line-clamp:2!important;-webkit-box-orient:vertical!important;display:-webkit-box!important;overflow:hidden!important;white-space:normal!important}'"
+            + "+'.ytLockupMetadataViewModelMetadata{height:auto!important;padding:2px 8px 0!important}'"
+            + "+'.ytContentMetadataViewModelMetadataRow{display:block!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}';"
+            // which cells are two-up cards is decided by what is in them, not by their position: the
+            // page reuses one container for videos, posts and shelves, and it fills it as you scroll
+            + "var tag=function(){try{var it=document.querySelectorAll('ytm-rich-item-renderer');"
+            + "for(var i=0;i<it.length;i++){var w=it[i].querySelector('yt-lockup-view-model')?'1':'0';"
+            + "if(it[i].getAttribute('data-cmgv')!==w)it[i].setAttribute('data-cmgv',w)}}catch(x){}};"
+            + "var add=function(){try{tag();if(document.getElementById('cmg-ytchrome'))return;"
             + "var s=document.createElement('style');s.id='cmg-ytchrome';s.textContent=yc;"
             + "(document.head||document.documentElement).appendChild(s)}catch(x){}};"
             + "add();setInterval(add,1500);}catch(e){}})();";
