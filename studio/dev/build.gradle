@@ -10,8 +10,13 @@ android {
     versionCode 11
     versionName '0.6.0'
   }
+  // Studio ships signed with Identity B (keystore ~/ab/keys/ebekarabi.jks,
+  // SHA-256 91:37:AC:E7:0A:9A:23:38:41:1C:A0:6C:FB:01:B5:AF:64:C7:2D:7F:67:89:97:A7:1C:59:1A:F0:B2:77:B2:29),
+  // the same identity as the published studio-0.5.0 asset, so updates install over it.
+  // There is deliberately no fallback keystore: a build without KS_FILE must fail, not
+  // ship signed with a throwaway key.
   signingConfigs { release {
-    storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
+    storeFile System.getenv('KS_FILE') ? file(System.getenv('KS_FILE')) : null
     storePassword System.getenv('KS_PASS')
     keyAlias 'ebekarabi'
     keyPassword System.getenv('KS_PASS')
