@@ -155,6 +155,16 @@ public class DevScreensTest {
     }
     public DevData.ChatMsg chatSend(int partnerId, String text, String replyTo) { DevData.ChatMsg m = new DevData.ChatMsg(); m.id = 99; m.mine = true; m.text = text; return m; }
     public DevData.ChatSettings settings(Boolean allow) { return new DevData.ChatSettings(); }
+    public DevData.Ads ads() {
+      DevData.Ads x = new DevData.Ads(); x.balance = 240; x.spent = 160; x.topupTotal = 400; x.minTopup = 50; x.currency = "EGP";
+      for (double v : new double[]{50, 100, 250, 500}) { DevData.Amount m = new DevData.Amount(); m.amount = v; m.currency = "EGP"; x.amounts.add(m); }
+      DevData.AdsTx a1 = new DevData.AdsTx(); a1.kind = "topup"; a1.amount = 250; a1.note = "فودافون كاش"; a1.createdAt = "2026-12-04"; x.history.add(a1);
+      DevData.AdsTx a2 = new DevData.AdsTx(); a2.kind = "spend"; a2.amount = 35; a2.note = "اقرأ واستمع القرآن · 3 أيام"; a2.createdAt = "2026-12-05"; x.history.add(a2);
+      return x;
+    }
+    public DevData.PayLink adsTopup(double amount) { DevData.PayLink p = new DevData.PayLink(); p.url = "https://apk3rade.mangoad.online/pay.php?t=demo"; p.amount = amount; return p; }
+    public DevData.PriceInfo pricing(String pkg) { DevData.PriceInfo p = new DevData.PriceInfo(); p.pkg = pkg; p.paid = true; p.price = 25; return p; }
+    public void setPricing(String pkg, boolean paid, double amount, String currency) { }
     public long communityDelete(long id) { return 99; }
   }
 
@@ -291,6 +301,47 @@ public class DevScreensTest {
     ChatThreadScreen xct = new ChatThreadScreen(2, "فريق مراجعة إيبك"); b.push(xct); xct.th = fake.thread(2, null); xct.render(); settle(500); shot(b, "x-thread"); b.pop();
     org.robolectric.RuntimeEnvironment.setFontScale(1.0f);
   }
+  /** Community thread at 200% text, plus the hub tiles (edit, chart) at 100% on a real screen. */
+  @Test public void appInfo() throws Exception {
+    assumeTrue(new File("/tmp/vis/RUN").exists());
+    for (int th = 1; th <= 2; th++) {
+      org.robolectric.RuntimeEnvironment.setFontScale(th == 2 ? 2.0f : 1.0f);
+      DevActivity b = open(2, true); settle(1500);
+      DevData.App x = DevData.api.apps().get(0);
+      // fixture values for fields the contract defines (cpu_arch, is_offline, is_adfree, created_at, admin_note); test-only
+      x.cpuArch = "arm64-v8a"; x.offline = 1; x.adfree = 0; x.createdAt = "2026-10-04 10:00:00"; x.minAndroid = "7.0"; x.url = "https://apk3rade.mangoad.online/app/online.mangoad.quran"; x.youtubeUrl = "https://youtu.be/abc123";
+      HubScreen h = new HubScreen(x); b.push(h); settle(1000);
+      b.push(new AppInfoScreen(x, h)); settle(1200); shot(b, "z-info" + th + "a");
+      AppInfoScreen ai = (AppInfoScreen) b.stack.peek(); x.versions.get(0).notes = "ضبط سرعة الفتح وإصلاح مشكلة التكرار في وضع القراءة الليلي."; /* fixture changelog */ ai.open.add(0); ai.render(); settle(300);
+      ((android.widget.ScrollView) ai.view.findViewWithTag("x") == null ? (android.widget.ScrollView) ((android.view.ViewGroup) ai.view).getChildAt(1) : null).scrollTo(0, 100000); settle(300); shot(b, "z-info" + th + "b");
+      b.pop(); x.reviewStatus = "rejected"; x.needsAttention = true; x.adminNote = "لقطات الشاشة لا تطابق التطبيق. ارفع لقطات من النسخة الحالية.";
+      b.push(new AppInfoScreen(x, h)); settle(1000); shot(b, "z-info" + th + "c"); x.reviewStatus = ""; x.needsAttention = false; x.adminNote = "";
+    }
+    org.robolectric.RuntimeEnvironment.setFontScale(1.0f);
+  }
+  @Test public void communityLarge() throws Exception {
+    assumeTrue(new File("/tmp/vis/RUN").exists());
+    org.robolectric.RuntimeEnvironment.setFontScale(2.0f);
+    DevActivity b = open(2, true); settle(1500);
+    b.tab(2); MessagesScreen ms = (MessagesScreen) b.tabs[2]; ms.inbox = fake.inbox(); ms.room = fake.community(0); ms.seg = 1; ms.render(); settle(500); shot(b, "y-community200");
+    ms.room.meAdmin = true; ms.render(); settle(200); ms.deleteSheet(ms.room.messages.get(1)); settle(400); shot(b, "y-communitydelete200"); b.dismissSheet();
+    org.robolectric.RuntimeEnvironment.setFontScale(1.0f);
+    DevActivity c = open(2, true); settle(1500);
+    DevData.App x = DevData.api.apps().get(0);
+    if (seededShots != null) { x.shots = new java.util.ArrayList<>(seededShots); x.detailed = true; }
+    HubScreen h = new HubScreen(x); c.push(h); settle(1200); shot(c, "y-hub100");
+    for (int th = 1; th <= 2; th++) { }
+  }
+  /** Icons pass: the two screens that carry the dev-only glyphs, after the icon fixes. */
+  @Test public void iconsPass() throws Exception {
+    assumeTrue(new File("/tmp/vis/RUN").exists());
+    DevActivity b = open(2, true); settle(1500);
+    DevData.App x = DevData.api.apps().get(0);
+    if (seededShots != null) { x.shots = new java.util.ArrayList<>(seededShots); x.detailed = true; }
+    HubScreen h = new HubScreen(x); b.push(h); settle(1200); shot(b, "i-hub"); b.pop();
+    b.tab(3); settle(700); shot(b, "i-account");
+    b.tab(1); settle(600); shot(b, "i-wallet");
+  }
   @Test public void render() throws Exception {
     assumeTrue(new File("/tmp/vis/RUN").exists());
     for (int th = 2; th >= 1; th--) {
@@ -338,6 +389,10 @@ public class DevScreensTest {
       UploadScreen u = new UploadScreen(x); b.push(u); settle(300); u.onPicked(null, "quran-2-5.apk", 19L << 20); settle(600); u.ver.et.setText("2.5"); u.notes.et.setText("تحسين سرعة البحث وإضافة وضع القراءة الليلي."); shot(b, s + "-upload");
       b.pop(); b.push(new PendingScreen(x, "2.5")); settle(300); shot(b, s + "-pending"); b.pop();
       b.tab(1); WalletScreen ws = (WalletScreen) b.tabs[1]; ws.w = fake.wallet(1); ws.pay = fake.payouts(); ws.render(); settle(500); shot(b, s + "-wallet");
+      AdsScreen as = new AdsScreen(); b.push(as); as.ads = fake.ads(); as.chosen = 250; as.render(); settle(500); shot(b, s + "-adscredit");
+      as.msg = "تم شحن الرصيد"; as.render(); settle(300); shot(b, s + "-adscreditpaid"); b.pop();
+      PricingScreen pg = new PricingScreen(x); b.push(pg); settle(300); pg.paid = true; pg.priceText = "25"; pg.render(); settle(300); shot(b, s + "-pricing"); b.pop();
+      PricingScreen pf = new PricingScreen(x); b.push(pf); settle(300); pf.paid = false; pf.priceText = ""; pf.render(); settle(300); shot(b, s + "-pricingfree"); b.pop();
       b.tab(2); MessagesScreen ms = (MessagesScreen) b.tabs[2]; ms.inbox = fake.inbox(); ms.room = fake.community(0); ms.seg = 0; ms.render(); settle(500); shot(b, s + "-messages");
       ms.seg = 1; ms.render(); settle(500); shot(b, s + "-community");
       ms.room.meAdmin = true; ms.render(); settle(200); ms.deleteSheet(ms.room.messages.get(1)); settle(400); shot(b, s + "-communitydelete"); b.dismissSheet();

@@ -37,6 +37,7 @@ final class WalletScreen extends DScreen {
     TextView mem = V.secBtn(a, "شراء عضوية", v -> a.push(new MembershipScreen())); LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, T.dp(a, 48), 1); mp.setMarginStart(T.dp(a, 10)); btns.addView(mem, mp);
     hc.addView(btns);
     body.addView(hero, lpm(8));
+    body.addView(adsCard(), lpm(12));
     if (w.creditUsd > 0) body.addView(V.note(a, "من رصيدك " + V.n("$" + String.format(Locale.US, "%.2f", w.creditUsd)) + " رصيد إضافة غير قابل للسحب. القابل للسحب " + V.n("$" + String.format(Locale.US, "%.2f", w.withdrawableUsd)) + ".", false), lpm(12));
     if (pay != null && !pay.list.isEmpty()) {
       Payout last = pay.list.get(0);
@@ -46,6 +47,21 @@ final class WalletScreen extends DScreen {
     if (w.tx.isEmpty()) body.addView(emptyTx(), lpm(8));
     for (Tx t : w.tx) body.addView(txRow(t, w.egpRate));
     body.addView(V.tv(a, "كل المبالغ بالدولار الأمريكي. التحويل للجنيه للعرض فقط، ويُحسب بسعر " + V.n(String.format(Locale.US, "%.0f", w.egpRate)) + " ج.م للدولار.", 12, DT.muted, 400, 18), lpm(14));
+  }
+  /** v0.6.0: the ads credit lives next to the money, because that is what it is. */
+  View adsCard() {
+    LinearLayout c = U.col(a); c.setPadding(T.dp(a, 16), T.dp(a, 14), T.dp(a, 16), T.dp(a, 14));
+    c.setBackground(V.bgd(a, DT.elev, 16, DT.line));
+    LinearLayout r = U.row(a);
+    LinearLayout m = U.col(a);
+    m.addView(V.tv(a, "رصيد الإعلانات", 15, DT.text, 700, 20));
+    m.addView(V.tv(a, "اشحنه واستخدمه في إعلانات تطبيقاتك داخل المتجر", 12.5f, DT.muted, 500, 18));
+    r.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView go = V.secBtn(a, "اشحن", v -> a.push(new AdsScreen()));
+    LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, T.dp(a, 40)); gp.setMarginStart(T.dp(a, 10)); r.addView(go, gp);
+    c.addView(r);
+    c.setOnClickListener(v -> a.push(new AdsScreen())); U.press(c);
+    return c;
   }
   View txRow(Tx t, double rate) {
     LinearLayout r = U.row(a); r.setMinimumHeight(T.dp(a, 56)); r.setPadding(T.dp(a, 16), T.dp(a, 8), T.dp(a, 16), T.dp(a, 8));

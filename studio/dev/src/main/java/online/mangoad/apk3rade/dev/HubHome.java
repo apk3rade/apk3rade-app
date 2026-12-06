@@ -115,6 +115,15 @@ final class HubHome extends DScreen {
     cv.addView(U.icon(a, R.drawable.ic_chev_left, DT.muted, 20));
     cv.setOnClickListener(v -> hub.select(3)); U.press(cv);
     body.addView(cv, lpm(4));
+    // app data: the details the tabs do not show (review reason, package, links, specs, version history)
+    LinearLayout ad = U.row(a); ad.setGravity(android.view.Gravity.CENTER_VERTICAL); ad.setMinimumHeight(T.dp(a, 56)); ad.setPadding(T.dp(a, 14), T.dp(a, 8), T.dp(a, 14), T.dp(a, 8)); ad.setBackground(V.bgd(a, DT.surface, 16, DT.line));
+    FrameLayout adt = new FrameLayout(a); adt.setBackground(V.bgd(a, DT.elev, 12, 0)); adt.addView(U.icon(a, R.drawable.ic_info, DT.muted, 20), new FrameLayout.LayoutParams(T.dp(a, 20), T.dp(a, 20), android.view.Gravity.CENTER));
+    ad.addView(adt, new LinearLayout.LayoutParams(T.dp(a, 40), T.dp(a, 40)));
+    LinearLayout adm = U.col(a); adm.setPadding(T.dp(a, 12), 0, T.dp(a, 12), 0);
+    adm.addView(V.tv(a, "بيانات التطبيق", 15, DT.text, 700, 22)); adm.addView(V.tv(a, "الحزمة والروابط والمواصفات وسجل الإصدارات", 12.5f, DT.muted, 500, 18));
+    ad.addView(adm, new LinearLayout.LayoutParams(0, -2, 1)); ad.addView(U.icon(a, R.drawable.ic_chev_left, DT.muted, 20));
+    ad.setOnClickListener(v -> a.push(new AppInfoScreen(app, hub))); U.press(ad);
+    body.addView(ad, lpm(12));
     // latest review
     body.addView(V.sectionHead(a, "أحدث التقييمات", "عرض الكل", v -> hub.select(5)), U.lpm(-1, -2, 10));
     if (latest == null) body.addView(V.tv(a, "جارٍ التحميل", 14, DT.muted, 400), lpm(8));

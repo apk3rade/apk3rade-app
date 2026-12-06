@@ -179,7 +179,7 @@ final class MessagesScreen extends DScreen {
     if (!m.badge.isEmpty()) { TextView b = V.pill(a, m.badge, "إدارة".equals(m.badge) ? DT.accText : DT.muted, "إدارة".equals(m.badge) ? DT.accTint : DT.elev); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.setMarginStart(T.dp(a, 6)); nm.addView(b, bp); }
     h.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
     TextView mt = V.tv(a, shortTime(m.createdAt), 12, DT.muted, 500); mt.setSingleLine(true); mt.setGravity(Gravity.END);
-    h.addView(mt, new LinearLayout.LayoutParams(T.dp(a, 46), -2));
+    LinearLayout.LayoutParams mtp = new LinearLayout.LayoutParams(-2, -2); mtp.setMarginStart(T.dp(a, 8)); h.addView(mt, mtp);
     r.addView(h);
     TextView tx = V.tv(a, m.body, 15, DT.text, 400, 24); tx.setPadding(T.dp(a, 46), T.dp(a, 2), 0, 0); r.addView(tx);
     if (room != null && room.meAdmin && m.id > 0) {

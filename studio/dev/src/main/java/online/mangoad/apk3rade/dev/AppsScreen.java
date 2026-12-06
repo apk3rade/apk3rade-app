@@ -107,6 +107,12 @@ final class AppsScreen extends DScreen {
     m.addView(nr); m.addView(V.tv(a, "الإصدار " + V.n(x.version) + " · " + V.n(x.downloads) + " تنزيل", 13, DT.muted, 500, 20));
     String rating = x.ratingCount == 0 ? "بلا تقييمات بعد" : V.n(String.format(Locale.US, "%.1f", x.rating)) + " ★ (" + V.n(x.ratingCount) + ")";
     m.addView(V.tv(a, rating, 13, DT.muted, 500, 20));
+    LinearLayout pr = U.row(a);
+    pr.addView(V.tv(a, x.paid ? "مدفوع · " + V.money(x.price, x.currency) : "مجاني", 13, x.paid ? DT.accText : DT.muted, 600, 20));
+    TextView setp = V.tv(a, "تعديل السعر", 12.5f, DT.accText, 600, 18); setp.setPadding(T.dp(a, 10), 0, 0, 0);
+    setp.setOnClickListener(v -> a.push(new PricingScreen(x))); U.press(setp);
+    pr.addView(setp);
+    m.addView(pr);
     if (x.needsAttention) m.addView(V.tv(a, "آخر تغيير لم تتم الموافقة عليه، يمكنك تعديله وإرساله من جديد.", 12.5f, DT.bad, 500, 18));
     top.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
     top.addView(U.icon(a, R.drawable.ic_chev_left, DT.muted, 20), new LinearLayout.LayoutParams(T.dp(a, 20), T.dp(a, 20)));

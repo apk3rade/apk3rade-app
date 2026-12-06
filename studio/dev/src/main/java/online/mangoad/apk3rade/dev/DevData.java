@@ -28,9 +28,11 @@ public final class DevData {
   // ---- models ----
   public static final class Ver { public String version = "", date = "", notes = "", id = "", status = ""; public int code; public double sizeMb; public boolean current; }
   public static final class App {
-    public String id = "", pkg = "", name = "", rawStatus = "", reviewStatus = "", status = "مسودة", version = "", icon = "", url = "", category = "", description = "", changelog = "", minAndroid = "", downloadLink = "", updatedAt = "", adminNote = "", youtubeUrl = "";
-    public boolean needsAttention;
-    public double sizeMb, rating; public int downloads, ratingCount, reviewCount; public List<Ver> versions = new ArrayList<>(); public List<String> shots = new ArrayList<>(); public boolean detailed;
+    public String id = "", pkg = "", name = "", rawStatus = "", reviewStatus = "", status = "مسودة", version = "", icon = "", url = "", category = "", description = "", changelog = "", minAndroid = "", downloadLink = "", updatedAt = "", adminNote = "", youtubeUrl = "", cpuArch = "", createdAt = "";
+    public boolean needsAttention; public int offline = -1, adfree = -1; // -1 = the server did not send the flag
+    public double sizeMb, rating; public int downloads, ratingCount, reviewCount;
+    public boolean paid; public double price; public String currency = "EGP";
+    public List<Ver> versions = new ArrayList<>(); public List<String> shots = new ArrayList<>(); public boolean detailed;
   }
   public static final class Review { public String id = "", author = "", date = "", text = "", reply, repliedAt = ""; public int stars; }
   public static final class Day { public String date = ""; public int views, downloads, reviews; }
@@ -39,6 +41,12 @@ public final class DevData {
   // ---- v1.1 models ----
   public static final class Tx { public String id = "", type = "", direction = "", status = "", reference = "", note = "", createdAt = "", amountLocal = ""; public double amountUsd; }
   public static final class Wallet { public double balanceUsd, balanceEgp, egpRate, creditUsd, withdrawableUsd, creditTotal, debitTotal, payoutsCompleted; public List<Tx> tx = new ArrayList<>(); public boolean hasMore; }
+  // ---- v0.6.0: ads credit + per-app pricing ----
+  public static final class Amount { public double amount; public String currency = "EGP"; }
+  public static final class AdsTx { public String kind = "", note = "", createdAt = ""; public double amount; }
+  public static final class Ads { public double balance, spent, topupTotal, minTopup; public String currency = "EGP"; public List<Amount> amounts = new ArrayList<>(); public List<AdsTx> history = new ArrayList<>(); }
+  public static final class PayLink { public String url = "", token = "", currency = "EGP"; public double amount; }
+  public static final class PriceInfo { public String pkg = "", currency = "EGP"; public boolean paid; public double price; }
   public static final class Plan { public int days; public double priceUsd; public String label = ""; }
   public static final class PromoApp { public int appId, daysLeft; public String pkg = "", name = "", icon = "", until = ""; public boolean published, active; }
   public static final class PromoHist { public int id, appId, days; public String pkg = "", name = "", startsAt = "", endsAt = ""; public double priceUsd; }
@@ -105,6 +113,10 @@ public final class DevData {
     ChatMsg chatSend(int partnerId, String text, String replyTo) throws Exception;
     ChatSettings settings(Boolean allow) throws Exception;
     long communityDelete(long id) throws Exception;
+    Ads ads() throws Exception;
+    PayLink adsTopup(double amount) throws Exception;
+    PriceInfo pricing(String pkg) throws Exception;
+    void setPricing(String pkg, boolean paid, double amount, String currency) throws Exception;
   }
 
   public static Summary summary(List<App> l) {
@@ -194,13 +206,37 @@ public final class DevData {
       App a = new App(); a.id = o.optString("id"); a.pkg = o.optString("package"); a.name = o.optString("name"); a.rawStatus = o.optString("status"); a.reviewStatus = o.optString("review_status"); a.status = statusOf(a.rawStatus, a.reviewStatus);
       a.needsAttention = o.optBoolean("needs_attention", false); String an = o.optString("admin_note", ""); a.adminNote = an == null || an.equals("null") ? "" : an;
       a.version = o.optString("version"); a.sizeMb = o.optDouble("size_mb", 0); a.icon = o.optString("icon_url"); a.category = o.optString("category"); a.downloads = o.optInt("downloads"); a.rating = o.optDouble("rating", 0); a.ratingCount = o.optInt("rating_count");
-      a.reviewCount = o.optInt("review_count"); a.updatedAt = o.optString("updated_at"); a.url = o.optString("url"); a.minAndroid = o.optString("min_android"); a.downloadLink = o.optString("download_link"); a.youtubeUrl = o.optString("youtube_url", "");
+      a.reviewCount = o.optInt("review_count"); a.updatedAt = o.optString("updated_at"); a.url = o.optString("url"); a.minAndroid = o.optString("min_android"); a.downloadLink = o.optString("download_link"); a.youtubeUrl = o.optString("youtube_url", ""); a.cpuArch = o.optString("cpu_arch", ""); if (a.cpuArch.equals("null")) a.cpuArch = ""; a.createdAt = o.optString("created_at", "");
+      if (o.has("is_offline") && !o.isNull("is_offline")) a.offline = o.optBoolean("is_offline") ? 1 : 0; if (o.has("is_adfree") && !o.isNull("is_adfree")) a.adfree = o.optBoolean("is_adfree") ? 1 : 0;
+      a.paid = o.optBoolean("paid", false); a.price = o.optDouble("price", 0); a.currency = o.optString("currency", "EGP");
       if (detail) {
         a.detailed = true; a.description = o.optString("description"); a.changelog = o.optString("changelog");
         JSONArray sh = o.optJSONArray("screenshots"); if (sh != null) for (int i = 0; i < sh.length(); i++) { String u = sh.optString(i); if (!u.isEmpty()) a.shots.add(u); }
         JSONArray vs = o.optJSONArray("versions"); if (vs != null) for (int i = 0; i < vs.length(); i++) { JSONObject v = vs.optJSONObject(i); if (v == null) continue; Ver x = new Ver(); x.id = v.optString("id"); x.status = v.optString("status"); x.version = v.optString("version"); x.code = v.optInt("version_code"); x.sizeMb = v.optDouble("size_mb", 0); x.notes = v.optString("changelog"); x.date = date(v.optString("released_at")); x.current = x.version.equals(a.version); a.versions.add(x); }
       }
       return a;
+    }
+    public Ads ads() throws Exception {
+      JSONObject j = call("ads", null, null, true); JSONObject a = j.optJSONObject("ads"); if (a == null) a = j;
+      Ads x = new Ads(); x.balance = a.optDouble("balance", 0); x.spent = a.optDouble("spent", 0); x.topupTotal = a.optDouble("topup_total", 0); x.minTopup = a.optDouble("min_topup", 0); x.currency = a.optString("currency", "EGP");
+      JSONArray am = a.optJSONArray("amounts");
+      if (am != null) for (int i = 0; i < am.length(); i++) { JSONObject o = am.optJSONObject(i); if (o == null) continue; Amount m = new Amount(); m.amount = o.has("amount") ? o.optDouble("amount", 0) : o.optDouble("value", 0); m.currency = o.optString("currency", x.currency); if (m.amount > 0) x.amounts.add(m); }
+      JSONArray h = a.optJSONArray("history");
+      if (h != null) for (int i = 0; i < h.length(); i++) { JSONObject o = h.optJSONObject(i); if (o == null) continue; AdsTx t = new AdsTx(); t.kind = o.optString("kind"); t.amount = o.optDouble("amount", 0); t.note = o.optString("note", ""); t.createdAt = date(o.optString("created_at", "")); if (t.createdAt.isEmpty()) t.createdAt = o.optString("created_at", ""); x.history.add(t); }
+      return x;
+    }
+    public PayLink adsTopup(double amount) throws Exception {
+      JSONObject j = call("ads_topup", null, new JSONObject().put("amount", amount), true);
+      PayLink p = new PayLink(); p.url = j.optString("url", ""); p.token = j.optString("token", ""); p.amount = j.optDouble("amount", amount); p.currency = j.optString("currency", "EGP");
+      if (p.url.isEmpty()) throw new ApiError("no_url", "الشحن مش متاح دلوقتي");
+      return p;
+    }
+    public PriceInfo pricing(String pkg) throws Exception {
+      JSONObject j = call("pricing", "package=" + enc(pkg), null, true); JSONObject a = j.optJSONObject("pricing"); if (a == null) a = j.optJSONObject("app"); if (a == null) a = j;
+      PriceInfo p = new PriceInfo(); p.pkg = pkg; p.paid = a.optBoolean("paid", false); p.price = a.optDouble("price", 0); p.currency = a.optString("currency", "EGP"); return p;
+    }
+    public void setPricing(String pkg, boolean paid, double amount, String currency) throws Exception {
+      call("set-price", null, new JSONObject().put("package", pkg).put("paid", paid).put("price", paid ? amount : 0).put("currency", currency == null || currency.isEmpty() ? "EGP" : currency), true);
     }
     public List<App> apps() throws Exception { JSONArray l = call("apps", null, null, true).optJSONArray("apps"); List<App> r = new ArrayList<>(); if (l != null) for (int i = 0; i < l.length(); i++) r.add(appFrom(l.getJSONObject(i), false)); return r; }
     public App app(String pkg) throws Exception { JSONObject j = call("app", "package=" + enc(pkg), null, true); JSONObject inner = j.optJSONObject("app"); return appFrom(inner != null ? inner : j, true); }

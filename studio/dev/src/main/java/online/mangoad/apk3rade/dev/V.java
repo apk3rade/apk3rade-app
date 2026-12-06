@@ -193,4 +193,12 @@ final class V {
     TextView kt = tv(c, k, 13, DT.muted, 500); r.addView(kt, new LinearLayout.LayoutParams(0, -2, 1));
     r.addView(tv(c, v, 14, vColor == 0 ? DT.text : vColor, 600)); return r;
   }
+
+  /** Money as the site formats it: whole pounds without decimals, otherwise two. */
+  static String money(double v, String cur) {
+    String n = Math.abs(v - Math.rint(v)) < 0.005 ? String.valueOf((long) Math.rint(v)) : String.format(Locale.US, "%.2f", v);
+    String c = cur == null ? "" : cur.trim();
+    if (c.isEmpty() || c.equals("EGP")) c = "\u062c\u0646\u064a\u0647";
+    return n + " " + c;
+  }
 }

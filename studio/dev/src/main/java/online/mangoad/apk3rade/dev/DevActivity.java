@@ -50,7 +50,7 @@ public final class DevActivity extends Activity {
       final int k = i; LinearLayout it = U.col(this); it.setGravity(Gravity.CENTER_HORIZONTAL); it.setPadding(0, T.dp(this, 8), 0, T.dp(this, 8)); it.setMinimumHeight(T.dp(this, 56));
       FrameLayout pill = new FrameLayout(this); pill.addView(U.icon(this, ic[i], DT.muted, 24), new FrameLayout.LayoutParams(T.dp(this, 24), T.dp(this, 24), Gravity.CENTER));
       it.addView(pill, new LinearLayout.LayoutParams(T.dp(this, 56), T.dp(this, 30)));
-      TextView t = U.tvc(this, nm[i], 12, DT.muted, 500); t.setGravity(Gravity.CENTER); t.setPadding(0, T.dp(this, 4), 0, 0);
+      TextView t = U.tvc(this, nm[i], 12, DT.muted, 500); t.setGravity(Gravity.CENTER); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); t.setPadding(0, T.dp(this, 4), 0, 0);
       // a tab label never wraps: at large font scale a second line would push the bar up and shave the content
       t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setMaxLines(1);
       it.addView(t, new LinearLayout.LayoutParams(-1, -2));
