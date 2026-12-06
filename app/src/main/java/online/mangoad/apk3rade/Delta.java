@@ -47,9 +47,61 @@ final class Delta {
     return d;
   }
 
-  /** The APK we downloaded for this app before, if it is still on the device and is the base the patch needs. */
-  static File base(Context c, String fromSha) {
+  /** The APK the system actually has installed for this package, or null when it cannot be read. */
+  static File installedApk(Context c, String pkg) {
+    if (pkg == null || pkg.isEmpty()) return null;
+    try {
+      android.content.pm.ApplicationInfo ai = c.getPackageManager().getApplicationInfo(pkg, 0);
+      if (ai == null || ai.sourceDir == null) return null;
+      File f = new File(ai.sourceDir);
+      return f.canRead() && f.length() > 0 ? f : null;
+    } catch (Throwable t) {
+      return null; // not installed, or the system keeps the APK out of reach
+    }
+  }
+
+  /** sha256 of the installed APK, cached against the file's path and size so it is hashed once per version. */
+  static String installedSha(Context c, String pkg) {
+    File f = installedApk(c, pkg);
+    if (f == null) return null;
+    String have = cachedSha(c, pkg, f);
+    if (have != null) return have;
+    try {
+      String sha = PatchCore.hex(PatchCore.sha256(f));
+      T.p(c).edit().putString("apksha_" + pkg, f.getAbsolutePath() + ":" + f.length() + ":" + sha).apply();
+      return sha;
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  /** The cached sha for this exact file, or null when it was never hashed or the file changed. */
+  static String cachedSha(Context c, String pkg, File f) {
+    String v = T.p(c).getString("apksha_" + pkg, "");
+    String want = f.getAbsolutePath() + ":" + f.length() + ":";
+    return v.startsWith(want) ? v.substring(want.length()) : null;
+  }
+
+  /** Hash the installed APK off the main thread so the update button can show the patch size. */
+  static void prime(Context c, String pkg, Runnable done) {
+    File f = installedApk(c, pkg);
+    if (f == null || cachedSha(c, pkg, f) != null) return;
+    Net.pool.execute(() -> {
+      try { installedSha(c, pkg); } catch (Throwable t) { }
+      if (done != null) Net.main.post(done);
+    });
+  }
+
+  /** The base the patch is built against: the installed APK first, a file we downloaded before second. */
+  static File base(Context c, String fromSha, String pkg) { return base(c, fromSha, pkg, true); }
+
+  static File base(Context c, String fromSha, String pkg, boolean allowHash) {
     if (fromSha == null || fromSha.isEmpty()) return null;
+    File inst = installedApk(c, pkg);
+    if (inst != null) {
+      String sha = allowHash ? installedSha(c, pkg) : cachedSha(c, pkg, inst);
+      if (sha != null && fromSha.equalsIgnoreCase(sha)) return inst;
+    }
     Dl.load(c);
     java.util.List<Dl.Rec> all;
     synchronized (Dl.class) { all = new java.util.ArrayList<>(Dl.recs); }

@@ -36,7 +36,7 @@ final class Act {
   static String updateLabel(MainActivity a, AppItem it) {
     if (it == null) return "تحديث";
     Delta.Info d = Delta.info(a, it);
-    if (d != null && Delta.base(a, d.fromSha) != null) return "تحديث " + Delta.sizes(d);
+    if (d != null && Delta.base(a, d.fromSha, it.pkg, false) != null) return "تحديث " + Delta.sizes(d);
     String sz = Fmt.size(it);
     return "تحديث" + (sz.isEmpty() ? "" : " · " + sz);
   }

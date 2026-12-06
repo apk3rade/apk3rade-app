@@ -73,8 +73,10 @@ final class Dl {
     Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.sha = a.sha;
     r.fullUrl = url == null ? "" : url;
     // update by patch when the store offers one, it is small enough, and the APK it patches is still here
+    // a patch is worth trying whenever the store offers one; the service finds the base (the installed APK
+    // or a file we downloaded before) and falls back to the full APK when it cannot
     Delta.Info d = Delta.info(c, a);
-    if (d != null && Delta.base(c, d.fromSha) != null) { r.patchUrl = d.url; r.patchSha = d.patchSha; r.patchFromSha = d.fromSha; r.patchSize = d.patchSize; r.fullSize = d.fullSize; }
+    if (d != null) { r.patchUrl = d.url; r.patchSha = d.patchSha; r.patchFromSha = d.fromSha; r.patchSize = d.patchSize; r.fullSize = d.fullSize; }
     r.url = r.patchUrl.isEmpty() ? r.fullUrl : r.patchUrl;
     r.state = QUEUED; recs.add(r); persist(c); kick(c); changed();
     countDownload(a.slug); // tell the store so the app's download counter stays true

@@ -99,6 +99,8 @@ final class DetailScreen extends Screen {
     LinearLayout.LayoutParams bp = U.lp(-1, T.dp(c, 52)); bp.setMargins(T.dp(c, 16), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12)); bar.addView(btn, bp);
     page.addView(bar, U.lp(-1, -2));
     root.addView(page); updateButton();
+    // the patch base is the APK the system has installed; hash it once off the main thread, then re-check the button
+    Delta.prime(a, it.pkg, () -> { if (btn != null && item != null) updateButton(); });
   }
   /** The store's own wait, shown where the button is: a big countdown, then the download starts by itself. */
   void countdown(final int secs, final Runnable done) {

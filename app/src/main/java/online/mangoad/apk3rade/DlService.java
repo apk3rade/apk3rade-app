@@ -70,7 +70,7 @@ public class DlService extends Service {
   boolean patch(Dl.Rec r) {
     File f = Dl.file(this, r), part = new File(f.getPath() + ".part"), pf = new File(f.getPath() + ".patch");
     try {
-      File base = Delta.base(this, r.patchFromSha);
+      File base = Delta.base(this, r.patchFromSha, r.pkg);
       if (base == null) return full(r);
       if (!Delta.enoughSpace(this, r.patchSize, r.fullSize)) return full(r);
       r.total = r.patchSize; r.done = 0; Dl.persist(this);
