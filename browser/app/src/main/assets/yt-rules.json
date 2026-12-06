@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updated": "2026-12-04",
+  "version": 3,
+  "updated": "2026-12-06",
   "ads": [
     "#masthead-ad",
     "#player-ads",
@@ -29,7 +29,20 @@
     ".ad-container",
     ".video-ads",
     "ytd-merch-shelf-renderer",
-    "#related ytd-ad-slot-renderer"
+    "#related ytd-ad-slot-renderer",
+    "ytm-rich-item-renderer:has(ytm-promoted-sparkles-web-renderer)",
+    "ytm-rich-item-renderer:has(ytm-in-feed-ad-layout-renderer)",
+    "ytm-rich-item-renderer:has(ytm-display-ad-renderer)",
+    "ytm-rich-item-renderer:has(ytm-companion-ad-renderer)",
+    "ytm-rich-item-renderer:has([aria-label=\"إعلان\"])",
+    "ytm-rich-item-renderer:has([aria-label=\"Ad\"])",
+    "ytm-rich-item-renderer:has([aria-label=\"Sponsored\"])",
+    "ytm-video-with-context-renderer:has([aria-label=\"إعلان\"])",
+    "ytm-video-with-context-renderer:has(ytm-promoted-sparkles-web-renderer)",
+    "ytm-compact-video-renderer:has([aria-label=\"إعلان\"])",
+    "ytm-compact-video-renderer:has(ytm-promoted-video-renderer)",
+    "ytm-item-section-renderer:has(ytm-promoted-video-renderer)",
+    "yt-lockup-view-model:has([aria-label=\"إعلان\"])"
   ],
   "shorts": [
     "ytd-reel-shelf-renderer",
@@ -59,6 +72,7 @@
   "css": [
     ".player-container,.html5-video-player{background:#000!important}",
     "ytm-watch .player-container{margin-top:0!important}",
-    "body{overflow-anchor:none!important}"
+    "body{overflow-anchor:none!important}",
+    "ytm-rich-item-renderer[data-cmgad=\"1\"],ytm-video-with-context-renderer[data-cmgad=\"1\"],ytm-compact-video-renderer[data-cmgad=\"1\"],ytm-item-section-renderer[data-cmgad=\"1\"],yt-lockup-view-model[data-cmgad=\"1\"]{display:none!important}"
   ]
 }

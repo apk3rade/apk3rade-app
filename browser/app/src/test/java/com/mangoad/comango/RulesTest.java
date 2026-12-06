@@ -36,6 +36,16 @@ public class RulesTest {
         return s.sign();
     }
 
+    /** The version of the pack that ships inside the app, read from the asset itself. */
+    static int bundledVersion(Context c) throws Exception {
+        java.io.InputStream in = c.getAssets().open("yt-rules.json");
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192]; int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        in.close();
+        return new JSONObject(new String(o.toByteArray(), "UTF-8")).getInt("version");
+    }
+
     static String pack(int version) {
         return "{\"version\":" + version + ",\"updated\":\"2026-12-04\",\"ads\":[\"#ad\",\".promo\"],"
             + "\"shorts\":[\"ytm-reel-shelf-renderer\"],\"layout\":[\"ytm-app-promo\"],"
@@ -143,7 +153,7 @@ public class RulesTest {
 
         Rules.reset(c);
         assertFalse(Rules.remote);
-        assertEquals(2, Rules.version);
+        assertEquals("the bundled pack is the one running again", bundledVersion(c), Rules.version);
         assertFalse(new File(c.getFilesDir(), "rules/VERIFIED").exists());
     }
 
@@ -159,7 +169,10 @@ public class RulesTest {
             .generatePublic(new java.security.spec.X509EncodedKeySpec(res("rules-pack/pub.der")));
         JSONObject m = new JSONObject(new String(mf, "UTF-8"));
         int v = m.getInt("version");
-        assertTrue("fixture version is newer than the bundled pack", v > Rules.version);
+        // the fixture is a fixed signed pair, so it cannot be re-signed every time the bundled pack
+        // gets a new version: stand in an older installed pack instead of leaning on the bundle's number
+        Rules.version = v - 1;
+        assertTrue("the fixture has to look newer than what is installed", v > Rules.version);
         assertEquals("manifest hash is the served file's hash", Rules.sha256hex(pack), m.getJSONObject("files").getJSONObject("yt.css").getString("sha256"));
         assertEquals("manifest byte count is the served file's length", pack.length, m.getJSONObject("files").getJSONObject("yt.css").getInt("bytes"));
         assertFalse("signature rides as base64 text on one line", new String(sig, "UTF-8").contains("\n"));

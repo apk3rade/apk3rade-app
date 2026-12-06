@@ -261,7 +261,20 @@ final class ContentFilter {
             // page reuses one container for videos, posts and shelves, and it fills it as you scroll
             + "var tag=function(){try{var it=document.querySelectorAll('ytm-rich-item-renderer');"
             + "for(var i=0;i<it.length;i++){var w=it[i].querySelector('yt-lockup-view-model')?'1':'0';"
-            + "if(it[i].getAttribute('data-cmgv')!==w)it[i].setAttribute('data-cmgv',w)}}catch(x){}};"
+            + "if(it[i].getAttribute('data-cmgv')!==w)it[i].setAttribute('data-cmgv',w);"
+            + "var a=isAd(it[i])?'1':'0';"
+            + "if(it[i].getAttribute('data-cmgad')!==a)it[i].setAttribute('data-cmgad',a)}}catch(x){}};"
+            // a promoted card is hidden whole, so the row closes up instead of leaving a hole where
+            // it was. It is found by what it is made of and by the ad badge YouTube puts on it, not by
+            // the words in its title: a video about an advertisement is still a video.
+            + "var isAd=function(el){try{"
+            + "if(el.querySelector('ytm-promoted-sparkles-web-renderer,ytm-ad-slot-renderer,ad-slot-renderer,"
+            + "ytm-in-feed-ad-layout-renderer,ytm-display-ad-renderer,ytm-companion-ad-renderer'))return true;"
+            + "if(el.querySelector('[aria-label=\"إعلان\"],[aria-label=\"Ad\"],[aria-label=\"Sponsored\"]'))return true;"
+            + "var b=el.querySelectorAll('button,a,yt-button-shape,yt-button-renderer');"
+            + "for(var i=0;i<b.length;i++){var t=(b[i].textContent||'').replace(/\\s+/g,' ').trim();"
+            + "if(t==='Shop now'||t==='تسوق الآن'||t==='تسوّق الآن'||t==='تسوق الان')return true;}"
+            + "}catch(x){}return false;};"
             + "var add=function(){try{tag();if(document.getElementById('cmg-ytchrome'))return;"
             + "var s=document.createElement('style');s.id='cmg-ytchrome';s.textContent=yc;"
             + "(document.head||document.documentElement).appendChild(s)}catch(x){}};"

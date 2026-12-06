@@ -105,6 +105,26 @@ public class YouTubeNavTest {
         assertTrue("channel and views on one line", js.contains(".ytContentMetadataViewModelMetadataRow{display:block!important;white-space:nowrap!important"));
     }
 
+    @Test public void aPromotedCardIsHiddenWhole() {
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the promoted renderers are matched wherever a card is built",
+            js.contains("ytm-promoted-sparkles-web-renderer") && js.contains("ytm-in-feed-ad-layout-renderer"));
+        assertTrue("and so is the ad badge, which is what the newest cards carry",
+            js.contains("aria-label=\"إعلان\""));
+        assertTrue("the card is marked and then hidden whole, so the row closes up",
+            js.contains("data-cmgad"));
+    }
+
+    @Test public void theRulesPackCarriesTheAdSelectorsAndCanBeUpdatedWithoutABuild() throws Exception {
+        String pack = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+            "src/main/assets/yt-rules.json")), "UTF-8").replace("\\\"", "\"");
+        assertTrue("the feed", pack.contains("ytm-rich-item-renderer:has([aria-label=\"إعلان\"])"));
+        assertTrue("search results", pack.contains("ytm-video-with-context-renderer:has([aria-label=\"إعلان\"])"));
+        assertTrue("the related list under a video", pack.contains("ytm-compact-video-renderer:has([aria-label=\"إعلان\"])"));
+        assertTrue("and the mark-then-hide rule rides in the same pack", pack.contains("data-cmgad"));
+        assertTrue("a newer pack can replace this one", pack.contains("\"version\": 3"));
+    }
+
     @Test public void theBrowserBarIsOffTheScreenOnYouTubeAndBackEverywhereElse() throws Exception {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
             "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
