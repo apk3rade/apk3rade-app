@@ -56,6 +56,7 @@ public class StoreShotTest {
     static MainActivity themed(int th) {
         RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit()
             .putInt("theme", th)
+            .putInt("yt_version", 0)
             .putBoolean("tile_circle", true)
             .putBoolean("menu_grid", true)
             .putBoolean("adblock", true)

@@ -131,7 +131,7 @@ public class YouTubeNavTest {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
             "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
         assertTrue("in the app version the browser bar is not drawn at all",
-            src.contains("topBar.setVisibility(on && ytVersion == 1 ? View.GONE : View.VISIBLE)"));
+            src.contains("topBar.setVisibility(app ? View.GONE : View.VISIBLE)"));
         assertTrue("and it comes back on any other site", src.contains("updateYtNav();"));
         assertTrue("the menu is reachable from the YouTube bar", src.contains("v -> showMenu()"));
         assertTrue("and there is a way back to the address bar", src.contains("showAddressBar"));

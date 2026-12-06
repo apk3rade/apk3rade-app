@@ -184,7 +184,10 @@ final class ContentFilter {
     }
 
     /** Builds the document-start script for page loads. offHosts: shields disabled; noReels: hide Reels/Shorts. */
-    static String script(Set<String> offHosts, boolean noReels) {
+    static String script(Set<String> offHosts, boolean noReels) { return script(offHosts, noReels, false); }
+
+    /** ytApp: the app version of YouTube, where none of our chrome is drawn over the page. */
+    static String script(Set<String> offHosts, boolean noReels, boolean ytApp) {
         StringBuilder off = new StringBuilder("[");
         for (String h : offHosts) { if (off.length() > 1) off.append(','); off.append('\'').append(js(h)).append('\''); }
         off.append(']');
@@ -194,7 +197,7 @@ final class ContentFilter {
             + "var GEN=" + genericChunks() + ";"
             + "var st=document.createElement('style');st.id='cmg-css';(document.head||document.documentElement).appendChild(st);"
             + "function add(a){for(var i=0;i<a.length;i++){try{st.sheet.insertRule(a[i],st.sheet.cssRules.length)}catch(e){}}}"
-            + "add(GEN);" + siteJs() + ytChromeJs() + soundOnJs() + "}catch(e){}})();";
+            + "add(GEN);" + siteJs() + ytChromeJs(ytApp) + soundOnJs() + "}catch(e){}})();";
     }
 
     /**
@@ -223,14 +226,19 @@ final class ContentFilter {
      * bars stacked look broken. The header stays until the app's own top bar exists; hiding it now
      * would take the search entry with it.
      */
-    static String ytChromeJs() {
-        return "(function(){try{var yc='ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}'"
+    /**
+     * The page side of the two YouTube versions. In the app version nothing of ours is drawn over
+     * YouTube: its own header and bottom nav stay exactly where the app puts them and the page keeps no
+     * padding of ours. In the browser version our two bars stand over the page and it makes room for them.
+     */
+    static String ytChromeJs(boolean ytApp) {
+        return "(function(){try{var APP=" + ytApp + ";var yc=(APP?'':'ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}')"
             // the page keeps 48px of padding at the top to clear the header we just hid: that strip is
             // the empty band under our own bar, so it goes too and the chips row moves up under it
             // our two bars stand over the page now, so the page keeps their height as its own padding:
             // at rest nothing is hidden behind them, and on a scroll the padding goes up with the page
             // Shorts is full screen: there is no bottom bar on it, so it keeps no room for one
-            + "+'ytm-app{padding-top:48px!important;padding-bottom:'+(location.pathname.indexOf('/shorts/')===0?'0px':'56px')+'!important}'"
+            + "+(APP?'':'ytm-app{padding-top:48px!important;padding-bottom:'+(location.pathname.indexOf('/shorts/')===0?'0px':'56px')+'!important}')"
             // the page lays out wider than the screen in places (the tab row measured 424px in a
             // 412px viewport), which is what makes a WebView shrink the whole page to fit: clamp it
             + "+'html,body{overflow-x:hidden!important;max-width:100%!important}'"

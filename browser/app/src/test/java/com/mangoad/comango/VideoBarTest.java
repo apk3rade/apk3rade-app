@@ -34,7 +34,7 @@ public class VideoBarTest {
     static final String FEED = "https://m.youtube.com/";
 
     static MainActivity open() {
-        RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit().putInt("theme", 2).commit();
+        RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit().putInt("theme", 2).putInt("yt_version", 0).commit();
         return Robolectric.buildActivity(MainActivity.class).setup().get();
     }
 

@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 
 import java.util.HashSet;
 import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -31,7 +32,7 @@ public class YtBarsTest {
     /** theme 0 = follow the system, 1 = light, 2 = dark. */
     static MainActivity open(int theme) {
         RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit()
-            .putInt("theme", theme).putBoolean("noreels", false).commit();
+            .putInt("theme", theme).putBoolean("noreels", false).putInt("yt_version", 0).commit();
         Ds.noAnim = true; Ds.variant = 2; Ds.pal = 3; Ds.homeStyle = 0; Ds.mark = 4;
         YtSkin.pageDark = -1;
         return Robolectric.buildActivity(MainActivity.class).setup().get();
@@ -207,6 +208,53 @@ public class YtBarsTest {
         a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
         a.updateYtNav();
         assertEquals("and it is back on a normal video", View.VISIBLE, a.ytNav.getVisibility());
+    }
+
+    /** The app version: YouTube's own header and nav are the whole screen, nothing of ours over them. */
+    @Test public void theAppVersionDrawsNoneOfOurChrome() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.ytVersion = 1;
+        a.updateYtNav();
+        assertEquals("no top bar of ours", View.GONE, a.ytTop.getVisibility());
+        assertEquals("no bottom bar of ours", View.GONE, a.ytNav.getVisibility());
+        assertEquals("no browser bar", View.GONE, a.topBar.getVisibility());
+        assertEquals("and the video strip stays away too", View.GONE, a.ytBar.getVisibility());
+        assertEquals("the one thing of ours is the dot", View.VISIBLE, a.ytHandle.getVisibility());
+    }
+
+    @Test public void theDotIsTheWayToTheMenuAndOutAndTakesNoRoom() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.ytVersion = 1;
+        a.updateYtNav();
+        assertEquals("it floats over the page", a.content, a.ytHandle.getParent());
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) a.ytHandle.getLayoutParams();
+        assertEquals("on the left edge, where YouTube puts none of its own controls",
+            Gravity.LEFT, lp.gravity & Gravity.HORIZONTAL_GRAVITY_MASK);
+        assertTrue("and it is small", lp.width <= a.dp(40));
+        assertTrue("a tap opens our menu", a.ytHandle.hasOnClickListeners());
+        assertTrue("a long press is the way out", a.ytHandle.isLongClickable());
+    }
+
+    @Test public void theDotStandsAsideWhileThePageScrolls() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.ytVersion = 1;
+        a.updateYtNav();
+        a.onPageScroll(600, 500);
+        assertEquals("a scrolling finger is never caught by the dot", View.INVISIBLE, a.ytHandle.getVisibility());
+    }
+
+    @Test public void theAppVersionGivesYouTubeItsOwnHeaderBack() {
+        String browser = ContentFilter.script(new java.util.HashSet<>(), false, false);
+        String app = ContentFilter.script(new java.util.HashSet<>(), false, true);
+        assertTrue("the browser version runs with our chrome", browser.contains("var APP=false"));
+        assertTrue("and hides their header and makes room for ours",
+            browser.contains("(APP?'':'ytm-header") && browser.contains("(APP?'':'ytm-app{padding-top:48px"));
+        assertTrue("the app version runs with none of our chrome", app.contains("var APP=true"));
+        assertTrue("so their header is left alone", app.contains("(APP?'':'ytm-header"));
+        assertTrue("and no padding of ours is reserved", app.contains("(APP?'':'ytm-app{padding-top:48px"));
     }
 
     @Test public void aSmallScrollDoesNotFlickerTheBars() {

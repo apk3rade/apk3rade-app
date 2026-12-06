@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
     boolean ytBarsHidden;      // the bars are slid off because he scrolled down
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
     int ytVersion = 1;         // 1 = the app window (no browser bar over YouTube), 0 = YouTube inside the browser
+    ImageView ytHandle;        // the app version's only chrome: a dot at the edge for the menu and the way out
     boolean ytStripOn;         // the speed/download strip is off until he asks for it from the menu
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
@@ -814,8 +815,11 @@ public class MainActivity extends Activity {
         // Shorts is the one screen the app gives the whole frame to the video: a bar over it would eat
         // into the picture, so on a Shorts page our bottom bar stands down and the page keeps no room for it.
         boolean shorts = on && isShorts(u);
-        ytNav.setVisibility(on && !shorts ? View.VISIBLE : View.GONE);
-        if (ytNavLine != null) ytNavLine.setVisibility(on && !shorts ? View.VISIBLE : View.GONE);
+        // the app version draws nothing of ours over YouTube: no top bar, no bottom bar, no strip. Its own
+        // header and its own bottom nav are the whole screen, the way the app on the phone looks.
+        boolean app = on && ytVersion == 1;
+        ytNav.setVisibility(on && !shorts && !app ? View.VISIBLE : View.GONE);
+        if (ytNavLine != null) ytNavLine.setVisibility(on && !shorts && !app ? View.VISIBLE : View.GONE);
         if (!on && ytBarsHidden) { ytBarsHidden = false; animateBar(ytTop, 0); animateBar(ytBar, 0); animateBar(ytNav, 0); if (ytNavLine != null) animateBar(ytNavLine, 0); }
         if (on) {
             if (!ytThemePolling) { ytThemePolling = true; ui.removeCallbacks(ytThemePoll); ui.postDelayed(ytThemePoll, 500); }
@@ -826,10 +830,15 @@ public class MainActivity extends Activity {
             ytPageDark = -1; YtSkin.pageDark = -1;
             if (cur != null && !cur.dead) applyWebTheme(cur.wv);
         }
-        if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
-        // on YouTube the browser bar is not on screen at all: no address pill, no shield, no tabs.
-        // It comes back the moment the page is not YouTube, so leaving is never a trap.
-        if (topBar != null && !inPip) topBar.setVisibility(on && ytVersion == 1 ? View.GONE : View.VISIBLE);
+        if (ytTop != null) ytTop.setVisibility(on && !app ? View.VISIBLE : View.GONE);
+        if (ytBar != null && app) ytBar.setVisibility(View.GONE);
+        if (ytHandle != null) {
+            ytHandle.setVisibility(app ? View.VISIBLE : View.GONE);
+            if (app) fadeHandle();
+        }
+        // in the browser version the browser bar is not on screen on YouTube either: no address pill, no
+        // shield, no tabs. It comes back the moment the page is not YouTube, so leaving is never a trap.
+        if (topBar != null && !inPip) topBar.setVisibility(app ? View.GONE : View.VISIBLE);
         if (!on && ytSearchBox != null && ytSearchBox.getVisibility() == View.VISIBLE) { ytSearchBox.setText(""); ytSearchBox.setVisibility(View.GONE); }
         if (!on || ytNavItems.size() < YT_NAV.length) return;
         // the Shorts switch takes the Shorts slot with it, so the bar does not offer a door to a room we emptied
@@ -906,7 +915,10 @@ public class MainActivity extends Activity {
     void setYtVersion(int v) {
         ytVersion = v == 0 ? 0 : 1;
         store.sp.edit().putInt("yt_version", ytVersion).apply();
+        // the page side changes with the version: with no bars over it, YouTube's own header and nav come back
+        reinstallAll();
         updateYtNav();
+        if (cur != null && !HOME.equals(cur.url)) cur.wv.reload();
         toast(ytVersion == 1 ? "نسخة التطبيق: يوتيوب على الشاشة كاملة، من غير شريط المتصفح" : "نسخة المتصفح: شريط المتصفح ظاهر فوق يوتيوب");
     }
 
@@ -1326,7 +1338,7 @@ public class MainActivity extends Activity {
             t.extHandlers.clear();
             t.docStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
             if (!t.docStart) return;
-            if (adblock) t.scriptHandler = WebViewCompat.addDocumentStartJavaScript(t.wv, ContentFilter.script(shieldsOff, noReels), Collections.singleton("*"));
+            if (adblock) t.scriptHandler = WebViewCompat.addDocumentStartJavaScript(t.wv, ContentFilter.script(shieldsOff, noReels, ytVersion == 1), Collections.singleton("*"));
             for (String js : ext.scripts(t.incognito)) t.extHandlers.add(WebViewCompat.addDocumentStartJavaScript(t.wv, js, Collections.singleton("*")));
         } catch (Throwable ignored) { t.scriptHandler = null; }
     }
@@ -1336,7 +1348,7 @@ public class MainActivity extends Activity {
         if (u == null || !u.startsWith("http")) return;
         if (adblock && t.scriptHandler == null && !shieldsOff.contains(pageHost(t))) {
             ContentFilter.injections++;
-            t.wv.evaluateJavascript(ContentFilter.script(shieldsOff, noReels), null);
+            t.wv.evaluateJavascript(ContentFilter.script(shieldsOff, noReels, ytVersion == 1), null);
         }
         if (!t.docStart) for (String js : ext.scripts(t.incognito)) t.wv.evaluateJavascript(js, null);
     }
@@ -1603,10 +1615,51 @@ public class MainActivity extends Activity {
         if (ytBar != null) ytBar.bringToFront();
         if (ytNavLine != null) ytNavLine.bringToFront();
         if (ytNav != null) ytNav.bringToFront();
+        // The app version draws nothing over YouTube, so the way to our menu and the way out have to be a
+        // thing that takes no room: a small dot on the left edge, where YouTube puts none of its own
+        // controls, that dims itself and stands aside while the page is scrolling.
+        if (ytHandle == null) {
+            ytHandle = new ImageView(this);
+            ytHandle.setImageDrawable(Ds.icon(this, R.drawable.ic_wolf, 0xFFB9C4D2));
+            ytHandle.setPadding(dp(9), dp(9), dp(9), dp(9));
+            ytHandle.setBackground(Ds.round(0x660B1017, 17, this));
+            ytHandle.setContentDescription("قائمة كومانجو");
+            ytHandle.setVisibility(View.GONE);
+            ytHandle.setOnClickListener(v -> showMenu());
+            ytHandle.setOnLongClickListener(v -> { if (cur != null) showHome(cur); return true; });
+        }
+        // switchTo() empties the page area, so the dot is put back every time rather than only created once
+        if (ytHandle != null && ytHandle.getParent() != content) {
+            if (ytHandle.getParent() instanceof ViewGroup) ((ViewGroup) ytHandle.getParent()).removeView(ytHandle);
+            FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            hp.leftMargin = dp(2);
+            content.addView(ytHandle, hp);
+        }
+        if (ytHandle != null) ytHandle.bringToFront();
+    }
+
+    void fadeHandle() {
+        if (ytHandle == null) return;
+        ytHandle.setAlpha(0.7f);
+        ui.removeCallbacks(handleFade);
+        ui.postDelayed(handleFade, 2200);
+    }
+
+    final Runnable handleFade = () -> { if (ytHandle != null) ytHandle.animate().alpha(0.26f).setDuration(400).start(); };
+
+    final Runnable handleBack = () -> { if (ytHandle != null && ytVersion == 1) updateYtNav(); };
+
+    /** The dot stands aside the moment a scroll starts, so a finger dragging past it scrolls the page. */
+    void hideHandleWhileScrolling() {
+        if (ytHandle == null || ytHandle.getVisibility() != View.VISIBLE) return;
+        ytHandle.setVisibility(View.INVISIBLE);
+        ui.removeCallbacks(handleBack);
+        ui.postDelayed(handleBack, 900);
     }
 
     /** The bars slide off as he scrolls down and come back on the way up, both together. */
     void onPageScroll(int y, int old) {
+        hideHandleWhileScrolling();
         if (ytTop == null || ytTop.getVisibility() != View.VISIBLE || inPip) return;
         int dy = y - old;
         if (dy > 6 && y > dp(YtSkin.TOP_DP) && !ytBarsHidden) slideYtBars(true);
