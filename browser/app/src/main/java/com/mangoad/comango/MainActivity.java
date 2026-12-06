@@ -258,11 +258,11 @@ public class MainActivity extends Activity {
     /** Watches the open page so onPause knows whether anything is actually playing. */
     final Runnable mediaPoll = new Runnable() {
         @Override public void run() {
-            if (!bgAudio || cur == null || cur.dead) return;
+            if ((!bgAudio && sleepAt <= 0 && !sleepAtEnd) || cur == null || cur.dead) return;
             try {
                 cur.wv.evaluateJavascript(ContentFilter.MEDIA_PLAYING_JS, v -> mediaPlaying = v != null && v.contains("1"));
             } catch (Throwable ignored) {}
-            if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { sleepStop("خلص وقت النوم، التطبيق اتقفل."); return; }
+            if (sleepAt > 0 && android.os.SystemClock.elapsedRealtime() >= sleepAt) { sleepStop("خلص وقت النوم، والتشغيل وقف."); return; }
             if (sleepAtEnd) {
                 try { cur.wv.evaluateJavascript(ContentFilter.MEDIA_ENDED_JS, v -> { if (v != null && v.contains("1")) sleepStop("الفيديو خلص، التطبيق اتقفل."); }); } catch (Throwable ignored) {}
             }
@@ -471,8 +471,7 @@ public class MainActivity extends Activity {
         ytBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         ytAudio = iconBtn(R.drawable.ic_movie, Ds.muted(), 40, 10, v -> toggleBgAudio());
         ytBar.addView(ytAudio);
-        ytBar.addView(iconBtn(R.drawable.ic_download, Ds.primary(), 40, 10, v -> { if (cur != null) menuAction(5); }));
-        root.addView(ytBar, new LinearLayout.LayoutParams(-1, -2));
+        ytBar.addView(iconBtn(R.drawable.ic_download, Ds.primary(), 40, 10, v -> { if (cur != null) showVideoOffer(cur.url); }));
         // when the shields are off for the site you are on, this says so until you turn them back on
         shieldBar = Ds.text(this, "الدروع متوقفة لهذا الموقع — اضغط لتشغيلها", 13, Ds.text(), true);
         shieldBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -493,6 +492,9 @@ public class MainActivity extends Activity {
         // --- content ---
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        // the video strip floats over the page: on a video it is a control, not a row of the app's
+        // layout, and a row of chrome inside YouTube is exactly what he asked to get rid of
+        mountYtBar();
         // --- YouTube's own bottom bar: ours, because the web drops its bar on a video page ---
         ytNavLine = new View(this);
         ytNavLine.setBackgroundColor(YtSkin.line());
@@ -647,6 +649,13 @@ public class MainActivity extends Activity {
     void maybeVideoToast(String url) {
         if (url == null || !isVideoPage(url)) return;
         if (url.equals(videoToastUrl)) return;
+        if (cur != null && cur.incognito) return;
+        showVideoOffer(url);
+    }
+
+    /** The offer, on request: the download button on the video strip asks which one he wants. */
+    void showVideoOffer(String url) {
+        if (url == null || !isVideoPage(url)) return;
         if (cur != null && cur.incognito) return;
         videoToastUrl = url;
         if (videoToast != null && videoToast.getParent() != null) ((ViewGroup) videoToast.getParent()).removeView(videoToast);
@@ -1435,7 +1444,7 @@ public class MainActivity extends Activity {
                 t.url = u; t.title = v.getTitle() == null ? u : v.getTitle(); injectFallback(t, u);
                 if (t == cur) applySpeed();
                 if (t == cur && adblock && isTranslated(u)) checkTranslationLanded(t);
-                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); maybeVideoToast(u); if (u != null && u.contains("youtube.com")) maybeYtInstallPrompt(false); }
+                if (t == cur) { setLoading(false); showUrl(t); updateDlFab(); if (u != null && u.contains("youtube.com")) maybeYtInstallPrompt(false); }
                 if (!t.incognito && u != null && u.startsWith("http")) store.addFront("history", t.title, u, 500);
             }
         });
@@ -1501,6 +1510,19 @@ public class MainActivity extends Activity {
         applySystemBars();
     }
 
+    /** Puts the strip back over the page: the page area is emptied on every tab switch. */
+    void mountYtBar() {
+        if (ytBar == null || content == null || ytBar.getParent() == content) return;
+        if (ytBar.getParent() instanceof ViewGroup) ((ViewGroup) ytBar.getParent()).removeView(ytBar);
+        FrameLayout.LayoutParams ylp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        ylp.setMargins(dp(8), dp(6), dp(8), 0);
+        GradientDrawable ybg = new GradientDrawable();
+        ybg.setColor(Ds.surface()); ybg.setCornerRadius(dp(18)); ybg.setStroke(dp(1), Ds.primary());
+        ytBar.setBackground(ybg);
+        ytBar.setElevation(dp(6));
+        content.addView(ytBar, ylp);
+    }
+
     void switchTo(Tab t) {
         closeOverlay();
         if (cur != null && cur != t && !HOME.equals(cur.url)) cur.thumb = thumb(cur);
@@ -1508,6 +1530,7 @@ public class MainActivity extends Activity {
         content.removeAllViews(); ntp = null;
         if (t.wv.getParent() != null) ((ViewGroup) t.wv.getParent()).removeView(t.wv);
         content.addView(t.wv, new FrameLayout.LayoutParams(-1, -1));
+        mountYtBar();
         refreshNtp();
         showUrl(t);
         if (t.incognito) topBar.setBackgroundColor(Ds.incognito()); else topBar.setBackground(Ds.barBg(this));
@@ -2055,7 +2078,7 @@ public class MainActivity extends Activity {
             Object[][] its = {{R.drawable.ic_add, "تبويب جديد", 0}, {R.drawable.ic_incognito, "تبويب خفي", 1}, {R.drawable.ic_bookmark, "العلامات", 2}, {R.drawable.ic_history, "السجل", 3},
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
-                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, "مؤقت النوم", 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14},
+                {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, sleepMenuLabel(), 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14},
                 {R.drawable.ic_search, "شريط العنوان", 15}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
@@ -2306,21 +2329,52 @@ public class MainActivity extends Activity {
      * Sleep mode: the sound keeps going with the screen off, and when the video ends or the timer
      * runs out the app closes itself - playback stopped, service stopped, task removed from recents.
      */
+    static final int[] SLEEP_MINUTES = {15, 30, 45, 60, 90, 120};
+    static final String[] SLEEP_NAMES = {"15 دقيقة", "30 دقيقة", "45 دقيقة", "ساعة", "ساعة ونص", "ساعتين"};
+
     void sleepDialog() {
-        final String[] items = {"لما الفيديو يخلص", "بعد 15 دقيقة", "بعد 30 دقيقة", "بعد 45 دقيقة", "بعد 60 دقيقة", "إلغاء مؤقت النوم"};
-        dlg().setTitle("مؤقت النوم")
-            .setItems(items, (d, w) -> {
+        final String[] items = new String[SLEEP_NAMES.length + 2];
+        items[0] = "لما الفيديو يخلص";
+        for (int i = 0; i < SLEEP_NAMES.length; i++) items[i + 1] = SLEEP_NAMES[i];
+        items[items.length - 1] = "إلغاء مؤقت النوم";
+        // the last length he picked is the one that comes back checked, so the list suits him
+        int last = store.sp.getInt("sleep_min", 15), checked = 0;
+        for (int i = 0; i < SLEEP_MINUTES.length; i++) if (SLEEP_MINUTES[i] == last) checked = i + 1;
+        dlg().setTitle(sleepLeft() == null ? "مؤقت النوم" : "مؤقت النوم · باقي " + sleepLeft())
+            .setSingleChoiceItems(items, checked, (d, w) -> {
+                d.dismiss();
                 if (w == 0) startSleep(0, true);
-                else if (w == 5) { sleepAt = 0; sleepAtEnd = false; toast("مؤقت النوم اتلغى"); }
-                else startSleep(new int[]{0, 15, 30, 45, 60}[w], false);
+                else if (w == items.length - 1) {
+                    sleepAt = 0; sleepAtEnd = false; ui.removeCallbacks(mediaPoll);
+                    toast("مؤقت النوم اتلغى");
+                } else {
+                    store.sp.edit().putInt("sleep_min", SLEEP_MINUTES[w - 1]).apply();
+                    startSleep(SLEEP_MINUTES[w - 1], false);
+                }
             })
             .setNegativeButton("إغلاق", null).show();
+    }
+
+    /** What is left on the timer as mm:ss, or null when nothing is set. */
+    String sleepLeft() {
+        if (sleepAt <= 0) return null;
+        long ms = sleepAt - android.os.SystemClock.elapsedRealtime();
+        if (ms < 0) ms = 0;
+        long m = ms / 60000L, sec = (ms % 60000L) / 1000L;
+        return String.format(java.util.Locale.US, "%d:%02d", m, sec);
+    }
+
+    /** The menu line, so the time left is visible without opening anything else. */
+    String sleepMenuLabel() {
+        String l = sleepLeft();
+        return l == null ? "مؤقت النوم" : "مؤقت النوم · باقي " + l;
     }
 
     void startSleep(int minutes, boolean atEnd) {
         sleepDone = false;
         sleepAtEnd = atEnd;
-        sleepAt = minutes > 0 ? System.currentTimeMillis() + minutes * 60000L : 0;
+        // the monotonic clock: no wall-clock change and no network can move the deadline
+        sleepAt = minutes > 0 ? android.os.SystemClock.elapsedRealtime() + minutes * 60000L : 0;
         if (!bgAudio) {
             bgAudio = true; store.setFlag("bg_audio", true);
             startPlayback(); ui.removeCallbacks(mediaPoll); ui.post(mediaPoll); updateYtBar();

@@ -161,4 +161,23 @@ public class VideoBarTest {
         sa.hideFullscreen();
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, sa.getRequestedOrientation());
     }
+
+    /** The strip is a control over the page, not a row of the app's layout. */
+    @Test public void theStripFloatsOverThePageAndTakesNoRoomFromIt() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        assertEquals("it is drawn inside the page area", a.content, a.ytBar.getParent());
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) a.ytBar.getLayoutParams();
+        assertEquals("pinned to the top of the page", android.view.Gravity.TOP, lp.gravity & android.view.Gravity.VERTICAL_GRAVITY_MASK);
+        assertTrue("and lifted off it", a.ytBar.getElevation() > 0);
+    }
+
+    /** No offer on its own when a video opens; the download button asks, when he presses it. */
+    @Test public void noOfferFlashesWhenAVideoOpens() throws Exception {
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+            "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
+        assertFalse("the page-load path does not show the offer", src.contains("updateDlFab(); maybeVideoToast("));
+        assertTrue("the download button on the strip asks which one", src.contains("showVideoOffer(cur.url)"));
+    }
 }
