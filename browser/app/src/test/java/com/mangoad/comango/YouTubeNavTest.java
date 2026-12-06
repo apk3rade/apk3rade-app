@@ -82,8 +82,10 @@ public class YouTubeNavTest {
 
     @Test public void theBandUnderOurBarIsClosedUp() {
         String js = ContentFilter.script(new HashSet<String>(), false);
-        assertTrue("the page keeps room for our two bars in its own padding, which scrolls with it",
-            js.contains("ytm-app{padding-top:48px!important;padding-bottom:56px!important}"));
+        assertTrue("the page keeps room for our top bar in its own padding, which scrolls with it",
+            js.contains("ytm-app{padding-top:48px!important"));
+        assertTrue("and for the bottom bar, except on Shorts",
+            js.contains("location.pathname.indexOf('/shorts/')===0?'0px':'56px'"));
         assertTrue("the page cannot be wider than the screen, or the WebView shrinks the whole page",
             js.contains("overflow-x:hidden"));
         assertTrue("edge to edge, with no gutter the app does not have", js.contains("ytm-rich-item-margin"));
@@ -128,8 +130,8 @@ public class YouTubeNavTest {
     @Test public void theBrowserBarIsOffTheScreenOnYouTubeAndBackEverywhereElse() throws Exception {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
             "src/main/java/com/mangoad/comango/MainActivity.java")), "UTF-8");
-        assertTrue("on YouTube the browser bar is not drawn at all",
-            src.contains("topBar.setVisibility(on ? View.GONE : View.VISIBLE)"));
+        assertTrue("in the app version the browser bar is not drawn at all",
+            src.contains("topBar.setVisibility(on && ytVersion == 1 ? View.GONE : View.VISIBLE)"));
         assertTrue("and it comes back on any other site", src.contains("updateYtNav();"));
         assertTrue("the menu is reachable from the YouTube bar", src.contains("v -> showMenu()"));
         assertTrue("and there is a way back to the address bar", src.contains("showAddressBar"));

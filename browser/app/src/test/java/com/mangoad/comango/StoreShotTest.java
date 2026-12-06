@@ -180,6 +180,59 @@ public class StoreShotTest {
         save(shot(card(a, m, 0, 0, "القائمة: مدخل واحد يفتح شريط السرعة والتحميل، والشريط مقفول افتراضيا."), W, H), "nav-4-menu");
     }
 
+    @Test public void navTwoYouTubeVersions() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/";
+        a.ytVersion = 1; a.updateYtNav();
+        save(shot(a.root, W, H), "mode-app");
+        MainActivity b = light();
+        b.cur.url = "https://m.youtube.com/";
+        b.ytVersion = 0; b.updateYtNav();
+        save(shot(b.root, W, H), "mode-browser");
+    }
+
+    @Test public void navShortsHasNoBottomBar() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/shorts/abc123";
+        a.updateYtNav();
+        save(shot(a.root, W, H), "shorts");
+    }
+
+    @Test public void navTheWidgetSet() throws Exception {
+        if (System.getProperty("render") == null) return;
+        android.content.Context c = RuntimeEnvironment.getApplication();
+        Store st = new Store(c);
+        java.util.List<String[]> bm = new java.util.ArrayList<>();
+        bm.add(new String[]{"يوتيوب كومانجو", "https://m.youtube.com/"});
+        bm.add(new String[]{"متجر Apk3rade", "https://apk3rade.mangoad.online/"});
+        bm.add(new String[]{"جوجل", "https://www.google.com/"});
+        bm.add(new String[]{"ويكيبيديا", "https://ar.wikipedia.org/"});
+        st.save("bookmarks", bm);
+        View raw = android.view.LayoutInflater.from(c).inflate(R.layout.widget_links, null);
+        raw.findViewById(R.id.wl_title).setVisibility(View.VISIBLE);
+        ((TextView) raw.findViewById(R.id.wl_1)).setText("يوتيوب كومانجو");
+        ((TextView) raw.findViewById(R.id.wl_2)).setText("متجر Apk3rade");
+        ((TextView) raw.findViewById(R.id.wl_3)).setText("جوجل");
+        ((TextView) raw.findViewById(R.id.wl_4)).setText("ويكيبيديا");
+        save(shot(raw, 900, 420), "widget-links-raw");
+        save(shot(plate(c, LinksWidgetProvider.views(c)), 900, 500), "widget-links");
+        save(shot(plate(c, SearchWidgetProvider.views(c)), 900, 220), "widget-search");
+        save(shot(plate(c, ShieldsWidgetProvider.views(c)), 480, 460), "widget-shields");
+    }
+
+    /** A widget as the launcher draws it, on the home screen's own dark background. */
+    static View plate(android.content.Context c, android.widget.RemoteViews rv) {
+        FrameLayout f = new FrameLayout(c);
+        f.setBackgroundColor(0xFF0B1017);
+        FrameLayout host = new FrameLayout(c);
+        View v = rv.apply(c, host);
+        v.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.AT_MOST));
+        f.addView(v, new FrameLayout.LayoutParams(v.getMeasuredWidth(), v.getMeasuredHeight()));
+        return f;
+    }
+
     @Test public void ytBarsDark() throws Exception {
         if (System.getProperty("render") == null) return;
         MainActivity a = themed(2);

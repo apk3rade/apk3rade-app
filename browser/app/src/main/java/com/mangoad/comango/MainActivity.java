@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     boolean ytThemePolling;    // the page is being asked which theme it is in
     boolean ytBarsHidden;      // the bars are slid off because he scrolled down
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
+    int ytVersion = 1;         // 1 = the app window (no browser bar over YouTube), 0 = YouTube inside the browser
     boolean ytStripOn;         // the speed/download strip is off until he asks for it from the menu
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
@@ -140,6 +141,9 @@ public class MainActivity extends Activity {
         Ds.init(this);
         store = new Store(this);
         ytMode = getIntent() != null && getIntent().getBooleanExtra("yt_mode", false);
+        // the pinned icon is the app version of YouTube, and it says so in the setting, not just this launch
+        if (ytMode) { ytVersion = 1; store.sp.edit().putInt("yt_version", 1).apply(); }
+        if (getIntent() != null && getIntent().getBooleanExtra("search", false)) ui.post(() -> focusSearch());
         ext = new Ext(this, store.sp);
         loadStyle();
         AdBlock.hostsOn = store.flag("l_hosts", true);
@@ -149,6 +153,7 @@ public class MainActivity extends Activity {
         adblock = store.flag("adblock", true);
         bgAudio = store.flag("bg_audio", false);
         ytStripOn = store.sp.getBoolean("yt_strip", false);
+        ytVersion = store.sp.getInt("yt_version", 1);
         speed = store.sp.getFloat("speed", 1f);
         noReels = store.flag("noreels", false);
         loadMonth();
@@ -434,6 +439,10 @@ public class MainActivity extends Activity {
         ytTop.setBackgroundColor(YtSkin.bg());
         ytTop.setPadding(dp(4), 0, dp(8), 0);
         ytTop.setVisibility(View.GONE);
+        // the app version draws no browser bar, so the way back is in this one, where the app puts it
+        ytTop.addView(iconBtn(R.drawable.ic_back, YtSkin.fg(), 44, 10, v -> {
+            if (cur != null && cur.wv.canGoBack()) cur.wv.goBack(); else if (cur != null) showHome(cur);
+        }));
         ytTop.addView(iconBtn(R.drawable.ic_search, YtSkin.fg(), 44, 10, v -> toggleYtSearch()));
         ytSearchBox = new EditText(this);
         ytSearchBox.setSingleLine(true);
@@ -802,8 +811,11 @@ public class MainActivity extends Activity {
         if (ytNav == null) return;
         String u = cur == null ? null : cur.url;
         boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
-        ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (ytNavLine != null) ytNavLine.setVisibility(on ? View.VISIBLE : View.GONE);
+        // Shorts is the one screen the app gives the whole frame to the video: a bar over it would eat
+        // into the picture, so on a Shorts page our bottom bar stands down and the page keeps no room for it.
+        boolean shorts = on && isShorts(u);
+        ytNav.setVisibility(on && !shorts ? View.VISIBLE : View.GONE);
+        if (ytNavLine != null) ytNavLine.setVisibility(on && !shorts ? View.VISIBLE : View.GONE);
         if (!on && ytBarsHidden) { ytBarsHidden = false; animateBar(ytTop, 0); animateBar(ytBar, 0); animateBar(ytNav, 0); if (ytNavLine != null) animateBar(ytNavLine, 0); }
         if (on) {
             if (!ytThemePolling) { ytThemePolling = true; ui.removeCallbacks(ytThemePoll); ui.postDelayed(ytThemePoll, 500); }
@@ -817,7 +829,7 @@ public class MainActivity extends Activity {
         if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
         // on YouTube the browser bar is not on screen at all: no address pill, no shield, no tabs.
         // It comes back the moment the page is not YouTube, so leaving is never a trap.
-        if (topBar != null && !inPip) topBar.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (topBar != null && !inPip) topBar.setVisibility(on && ytVersion == 1 ? View.GONE : View.VISIBLE);
         if (!on && ytSearchBox != null && ytSearchBox.getVisibility() == View.VISIBLE) { ytSearchBox.setText(""); ytSearchBox.setVisibility(View.GONE); }
         if (!on || ytNavItems.size() < YT_NAV.length) return;
         // the Shorts switch takes the Shorts slot with it, so the bar does not offer a door to a room we emptied
@@ -880,6 +892,30 @@ public class MainActivity extends Activity {
         ytSpeed.setText(speedLabel());
         ytAudio.setImageDrawable(Ds.icon(this, R.drawable.ic_movie, bgAudio ? Ds.primary() : Ds.muted()));
         ytAudio.setContentDescription(bgAudio ? "الصوت في الخلفية شغال" : "تشغيل الصوت في الخلفية");
+    }
+
+    static boolean isShorts(String u) {
+        return u != null && u.contains("/shorts/");
+    }
+
+    String ytVersionLabel() {
+        return ytVersion == 1 ? "نسخة يوتيوب: تطبيق" : "نسخة يوتيوب: متصفح";
+    }
+
+    /** The switch between the two YouTube versions: the app window, or YouTube inside the browser. */
+    void setYtVersion(int v) {
+        ytVersion = v == 0 ? 0 : 1;
+        store.sp.edit().putInt("yt_version", ytVersion).apply();
+        updateYtNav();
+        toast(ytVersion == 1 ? "نسخة التطبيق: يوتيوب على الشاشة كاملة، من غير شريط المتصفح" : "نسخة المتصفح: شريط المتصفح ظاهر فوق يوتيوب");
+    }
+
+    void focusSearch() {
+        try {
+            showAddressBar();
+            urlBox.requestFocus();
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(urlBox, 0);
+        } catch (Throwable ignored) {}
     }
 
     /** The menu entry: the strip is his to open, and it stays until he closes it. */
@@ -1702,6 +1738,7 @@ public class MainActivity extends Activity {
     /** Writes the running tally down. Called when the app goes away, not on every request. */
     void flushMonth() {
         try { store.sp.edit().putString("blk_m", monthKey()).putInt("blk_n", monthCount).apply(); } catch (Throwable ignored) {}
+        ShieldsWidgetProvider.refresh(this);
     }
 
     String monthLabel() {
@@ -2150,7 +2187,7 @@ public class MainActivity extends Activity {
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
                 {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, sleepMenuLabel(), 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14},
-                {R.drawable.ic_search, "شريط العنوان", 15}, {R.drawable.ic_movie, "السرعة " + speedLabel(), 16}};
+                {R.drawable.ic_search, "شريط العنوان", 15}, {R.drawable.ic_movie, "السرعة " + speedLabel(), 16}, {R.drawable.ic_home, ytVersionLabel(), 17}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -2178,6 +2215,7 @@ public class MainActivity extends Activity {
             {R.drawable.ic_translate, "الأدوات", 12},
             {R.drawable.ic_search, "شريط العنوان", 15},
             {R.drawable.ic_movie, "السرعة والتحميل · " + speedLabel(), 16},
+            {R.drawable.ic_home, ytVersionLabel(), 17},
             {R.drawable.ic_settings, "الإعدادات", 8}};
         for (final Object[] it : items) {
             View r = row((Integer) it[0], (String) it[1], null, v -> { dismiss.run(); menuAction((Integer) it[2]); });
@@ -2343,6 +2381,7 @@ public class MainActivity extends Activity {
             case 14: maybeYtInstallPrompt(true); break;
             case 15: showAddressBar(); break;
             case 16: openStrip(); break;
+            case 17: setYtVersion(ytVersion == 1 ? 0 : 1); break;
         }
     }
 
@@ -2483,6 +2522,7 @@ public class MainActivity extends Activity {
         if (cur == null || cur.url == null || !cur.url.startsWith("http")) { toast("افتح صفحة الأول"); return; }
         if (store.has("bookmarks", cur.url)) { store.remove("bookmarks", cur.url); toast("تم حذف العلامة"); }
         else { store.addFront("bookmarks", cur.title, cur.url, 1000); toast("تمت إضافة علامة مرجعية"); }
+        LinksWidgetProvider.refresh(this);
     }
 
     void setDesktop(boolean v) {
@@ -3010,6 +3050,9 @@ public class MainActivity extends Activity {
         addTo(g, switchRow(R.drawable.ic_lock, "الدروع للموقع الحالي", host.isEmpty() ? "افتح موقع الأول" : host, !shieldsOff.contains(host) && !host.isEmpty(), (b, on) -> { if (!host.isEmpty() && on == shieldsOff.contains(host)) toggleShields(); }));
         addTo(g, row(R.drawable.ic_bookmark, "مواقع مستثناة من الحظر", shieldsOff.isEmpty() ? "ولا موقع" : shieldsOff.size() + " موقع", v -> showAllowList()));
         addTo(g, switchRow(R.drawable.ic_movie, "إخفاء الريلز والشورتس", "يخفي Reels وShorts في يوتيوب وفيسبوك وإنستجرام", noReels, (b, on) -> { noReels = on; store.setFlag("noreels", on); reinstallAll(); if (cur != null && !HOME.equals(cur.url)) cur.wv.reload(); }));
+        addTo(g, row(R.drawable.ic_home, "نسخة يوتيوب", ytVersion == 1 ? "تطبيق: شاشة كاملة بدون شريط المتصفح" : "متصفح: يوتيوب بشريط المتصفح",
+            v -> choice("نسخة يوتيوب", new String[]{"تطبيق (شاشة كاملة)", "متصفح (بشريط المتصفح)"}, ytVersion == 1 ? 0 : 1,
+                (d, w) -> { setYtVersion(w == 0 ? 1 : 0); showSettings(); })));
         addTo(g, row(R.drawable.ic_shield, "قواعد يوتيوب", Rules.summary(), v -> rulesDialog()));
         addTo(g, row(R.drawable.ic_shield, "تحديث قوائم الحظر", Lists.summary(), v -> listsDialog()));
         addTo(g, switchRow(R.drawable.ic_search, "اقتراحات متجر apk3rade", "يقترح تطبيقات المتجر وأنت تكتب. البحث على الجهاز ولا يُرسل أي نص", store.flag("store_suggest", true), (b, on) -> { store.setFlag("store_suggest", on); if (on) StoreIndex.load(getApplicationContext()); }));

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_search_title">بحث كومانجو</string>
+    <string name="widget_search_hint">ابحث أو اكتب عنوان</string>
+    <string name="widget_links_title">مواقعك السريعة</string>
+    <string name="widget_links_empty">افتح صفحة واحفظها في العلامات وهتلاقيها هنا</string>
+    <string name="widget_shields_title">الدروع</string>
+    <string name="widget_shields_zero">لسه مفيش حاجة محجوبة الشهر ده</string>
+    <string name="widget_shields_sub">إعلان ومتتبع محجوب الشهر ده</string>
+</resources>

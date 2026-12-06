@@ -149,13 +149,13 @@ public class YtBarsTest {
         assertEquals("on another site the app's own background is back", Ds.bg(), a.getWindow().getStatusBarColor());
     }
 
-    @Test public void theTopBarKeepsItsThreeActionsAndNoLogo() {
+    @Test public void theTopBarKeepsItsActionsAndNoLogo() {
         MainActivity a = open(2);
         int icons = 0;
         for (int i = 0; i < a.ytTop.getChildCount(); i++) if (a.ytTop.getChildAt(i) instanceof ImageView) icons++;
-        assertEquals("search, the menu and the account: nothing else", 3, icons);
+        assertEquals("back, search, the menu and the account: nothing else", 4, icons);
         assertEquals("and no brand mark is copied into it: the search box and the gap make up the rest",
-            5, a.ytTop.getChildCount());
+            6, a.ytTop.getChildCount());
     }
 
     @Test public void bothBarsSlideAwayTogetherAndComeBack() {
@@ -174,6 +174,41 @@ public class YtBarsTest {
         assertEquals(0f, a.ytNav.getTranslationY(), 0.01f);
     }
 
+    /** Two YouTube versions, and the switch is a stored setting, not a side effect of how the app opened. */
+    @Test public void theBrowserBarFollowsTheChosenYouTubeVersion() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.ytVersion = 1;
+        a.updateYtNav();
+        assertEquals("the app version draws no browser bar over YouTube", View.GONE, a.topBar.getVisibility());
+        a.ytVersion = 0;
+        a.updateYtNav();
+        assertEquals("the browser version keeps it", View.VISIBLE, a.topBar.getVisibility());
+        a.cur.url = "https://example.com/";
+        a.updateYtNav();
+        assertEquals("and every other site has it either way", View.VISIBLE, a.topBar.getVisibility());
+    }
+
+    @Test public void theVersionSurvivesARestart() {
+        MainActivity a = open(2);
+        a.setYtVersion(0);
+        assertEquals(0, a.store.sp.getInt("yt_version", -1));
+        a.setYtVersion(1);
+        assertEquals(1, a.store.sp.getInt("yt_version", -1));
+    }
+
+    /** Shorts gets the whole frame: our bottom bar would sit over the picture. */
+    @Test public void shortsGetsTheWholeScreenAndTheBarComesBackAfterIt() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/shorts/abc123";
+        a.updateYtNav();
+        assertEquals("no bottom bar over Shorts", View.GONE, a.ytNav.getVisibility());
+        assertEquals(View.GONE, a.ytNavLine.getVisibility());
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        a.updateYtNav();
+        assertEquals("and it is back on a normal video", View.VISIBLE, a.ytNav.getVisibility());
+    }
+
     @Test public void aSmallScrollDoesNotFlickerTheBars() {
         MainActivity a = open(2);
         Ds.noAnim = true;
@@ -190,7 +225,9 @@ public class YtBarsTest {
         assertEquals("the top bar is drawn over the page", a.content, a.ytTop.getParent());
         assertEquals("and so is the bottom one", a.content, a.ytNav.getParent());
         String js = ContentFilter.script(new HashSet<String>(), false);
-        assertTrue("the page keeps room for both bars in its own scrolling padding",
-            js.contains("ytm-app{padding-top:48px!important;padding-bottom:56px!important}"));
+        assertTrue("the page keeps room for the top bar in its own scrolling padding",
+            js.contains("ytm-app{padding-top:48px!important"));
+        assertTrue("and room for the bottom bar everywhere except Shorts, which is full screen",
+            js.contains("location.pathname.indexOf('/shorts/')===0?'0px':'56px'"));
     }
 }
