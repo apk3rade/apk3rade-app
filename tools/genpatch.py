@@ -55,11 +55,12 @@ def common_prefix(a, b):
     lo, hi = 0, min(len(a), len(b))
     step = 1 << 16
     while lo < hi:
-        if a[lo:lo + step] == b[lo:lo + step]:
-            lo += step
+        n = min(step, hi - lo)
+        if a[lo:lo + n] == b[lo:lo + n]:
+            lo += n
         else:
             j = 0
-            while lo + j < hi and a[lo + j] == b[lo + j]:
+            while lo + j < n and a[lo + j] == b[lo + j]:
                 j += 1
             return lo + j
     return lo
@@ -69,11 +70,12 @@ def common_suffix(a, b, limit):
     lo, hi = 0, min(len(a), len(b), limit)
     step = 1 << 16
     while lo < hi:
-        if a[len(a) - lo - step:len(a) - lo] == b[len(b) - lo - step:len(b) - lo]:
-            lo += step
+        n = min(step, hi - lo)
+        if a[len(a) - lo - n:len(a) - lo] == b[len(b) - lo - n:len(b) - lo]:
+            lo += n
         else:
             j = 0
-            while lo + j < hi and a[len(a) - lo - j - 1] == b[len(b) - lo - j - 1]:
+            while lo + j < n and a[len(a) - lo - j - 1] == b[len(b) - lo - j - 1]:
                 j += 1
             return lo + j
     return lo
@@ -120,6 +122,25 @@ def build(old_path, new_path, od, nd):
     return segments, bytes(literals)
 
 
+def verify(segments, literals, od, nd):
+    """Prove the recipe before anything is written: apply it here and compare to the new file."""
+    out = bytearray()
+    for kind, a, b in segments:
+        if b <= 0:
+            return False
+        if kind == 0:
+            if a + b > len(od):
+                return False
+            out += od[a:a + b]
+        else:
+            if a + b > len(literals):
+                return False
+            out += literals[a:a + b]
+        if len(out) > len(nd):
+            return False
+    return bytes(out) == nd
+
+
 def main():
     old_path, new_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     manifest_path = sys.argv[sys.argv.index('--manifest') + 1] if '--manifest' in sys.argv else None
@@ -136,6 +157,9 @@ def main():
         sys.stderr.write('zip parse failed (%s), prefix/suffix only\n' % e)
 
     packed = zlib.compress(literals, 9)
+    if not verify(segments, literals, od, nd):
+        sys.stderr.write('recipe does not reproduce the new file byte for byte; refusing to write a patch\n')
+        sys.exit(2)
     with open(out_path, 'wb') as f:
         f.write(MAGIC)
         f.write(struct.pack('<I', VERSION))
