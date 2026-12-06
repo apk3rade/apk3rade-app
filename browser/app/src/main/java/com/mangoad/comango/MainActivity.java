@@ -107,7 +107,11 @@ public class MainActivity extends Activity {
     LinearLayout ytBar;
     LinearLayout ytNav;
     LinearLayout ytTop;
+    /** The hairline between the page and the bottom bar, and the gap that lets the search field take the top bar. */
+    View ytNavLine, ytTopSpacer;
     boolean ytMode;            // opened from the YouTube Comango icon: no browser bar, no tabs
+    int ytPageDark = -1;       // the theme the YouTube page itself is drawn in: 1 dark, 0 light, -1 not known
+    boolean ytThemePolling;    // the page is being asked which theme it is in
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
@@ -181,9 +185,50 @@ public class MainActivity extends Activity {
         if (i.getData() != null) newTab(i.getData().toString(), false);
     }
 
-    void resolveDark() {
-        boolean sys = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    void resolveDark() { resolveDark(getResources().getConfiguration()); }
+
+    /** The theme in force for this configuration: dark when the app is told to be dark, else the system's. */
+    void resolveDark(Configuration c) {
+        boolean sys = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         Ds.dark = theme == 2 || (theme == 0 && sys);
+    }
+
+    /**
+     * The bars take their colours from the theme in force right now, not from the one the app
+     * started in: the system can flip to dark while the page is open, and the page follows it.
+     */
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        boolean was = Ds.dark;
+        resolveDark(c);
+        if (was != Ds.dark) {
+            skinYtBars();
+            if (cur != null) applyWebTheme(cur.wv);
+            if (cur != null && HOME.equals(cur.url)) showHome(cur);
+        }
+    }
+
+    /** Repaints the two YouTube bars for the current theme. Nothing is rebuilt, so the page stays put. */
+    void skinYtBars() {
+        if (root != null) root.setBackground(Ds.rootBg());
+        if (ytTop != null) {
+            ytTop.setBackgroundColor(YtSkin.bg());
+            for (int i = 0; i < ytTop.getChildCount(); i++) {
+                View v = ytTop.getChildAt(i);
+                if (v instanceof ImageView) ((ImageView) v).setColorFilter(YtSkin.fg(), android.graphics.PorterDuff.Mode.SRC_IN);
+            }
+            if (ytSearchBox != null) {
+                ytSearchBox.setTextColor(YtSkin.fg());
+                ytSearchBox.setHintTextColor(YtSkin.idle());
+                ytSearchBox.setBackground(Ds.round(YtSkin.field(), 20, this));
+            }
+        }
+        if (ytNav != null) {
+            ytNav.setBackgroundColor(YtSkin.bg());
+            if (ytNavLine != null) ytNavLine.setBackgroundColor(YtSkin.line());
+            updateYtNav();
+        }
+        applySystemBars();
     }
 
     @Override protected void onDestroy() {
@@ -316,6 +361,7 @@ public class MainActivity extends Activity {
     }
 
     void buildUi() {
+        ytNavItems.clear();
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -377,27 +423,31 @@ public class MainActivity extends Activity {
         menuBtn = iconBtn(R.drawable.ic_more, Ds.barFg(), 44, 10, v -> showMenu());
         topBar.addView(menuBtn);
         root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
-        // --- YouTube's own top bar: search and the account, in the app's proportions ---
+        // --- YouTube's own top bar: search, the menu and the account, at YouTube's sizes ---
+        // The actions sit in one cluster at the end the page's header leaves empty, with the account
+        // outermost, the way YouTube arranges them. Their logo is not copied; this bar carries no mark.
         ytTop = new LinearLayout(this);
         ytTop.setGravity(Gravity.CENTER_VERTICAL);
-        ytTop.setBackgroundColor(Ds.surface());
-        ytTop.setPadding(dp(4), 0, dp(4), 0);
+        ytTop.setBackgroundColor(YtSkin.bg());
+        ytTop.setPadding(dp(4), 0, dp(8), 0);
         ytTop.setVisibility(View.GONE);
-        ytTop.addView(iconBtn(R.drawable.ic_search, Ds.text(), 44, 10, v -> toggleYtSearch()));
+        ytTop.addView(iconBtn(R.drawable.ic_search, YtSkin.fg(), 44, 10, v -> toggleYtSearch()));
         ytSearchBox = new EditText(this);
         ytSearchBox.setSingleLine(true);
         ytSearchBox.setHint("ابحث في يوتيوب");
-        ytSearchBox.setTextColor(Ds.text());
-        ytSearchBox.setHintTextColor(Ds.muted());
-        ytSearchBox.setBackground(null);
+        ytSearchBox.setTextColor(YtSkin.fg());
+        ytSearchBox.setHintTextColor(YtSkin.idle());
+        ytSearchBox.setBackground(Ds.round(YtSkin.field(), 20, this));
+        ytSearchBox.setPadding(dp(16), dp(8), dp(16), dp(8));
         ytSearchBox.setVisibility(View.GONE);
         ytSearchBox.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         ytSearchBox.setOnEditorActionListener((v, a, e) -> { ytSearchGo(); return true; });
-        ytTop.addView(ytSearchBox, new LinearLayout.LayoutParams(0, -2, 1));
-        ytTop.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        ytTop.addView(iconBtn(R.drawable.ic_person, Ds.text(), 44, 10, v -> { if (cur != null) cur.wv.loadUrl(YT_ACCOUNT); }));
-        ytTop.addView(iconBtn(R.drawable.ic_more, Ds.text(), 44, 10, v -> showMenu()));
-        root.addView(ytTop, new LinearLayout.LayoutParams(-1, -2));
+        ytTop.addView(ytSearchBox, new LinearLayout.LayoutParams(0, dp(36), 1));
+        ytTopSpacer = new View(this);
+        ytTop.addView(ytTopSpacer, new LinearLayout.LayoutParams(0, 1, 1));
+        ytTop.addView(iconBtn(R.drawable.ic_more, YtSkin.fg(), 44, 10, v -> showMenu()));
+        ytTop.addView(iconBtn(R.drawable.ic_person, YtSkin.fg(), 44, 10, v -> { if (cur != null) cur.wv.loadUrl(YT_ACCOUNT); }));
+        root.addView(ytTop, new LinearLayout.LayoutParams(-1, dp(YtSkin.TOP_DP)));
         // --- progress ---
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100); progress.setVisibility(View.INVISIBLE);
@@ -444,18 +494,21 @@ public class MainActivity extends Activity {
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         // --- YouTube's own bottom bar: ours, because the web drops its bar on a video page ---
+        ytNavLine = new View(this);
+        ytNavLine.setBackgroundColor(YtSkin.line());
+        ytNavLine.setVisibility(View.GONE);
+        root.addView(ytNavLine, new LinearLayout.LayoutParams(-1, dp(1)));
         ytNav = new LinearLayout(this);
         ytNav.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable nbd = new GradientDrawable(); nbd.setColor(Ds.surface()); nbd.setStroke(dp(1), Ds.muted());
-        ytNav.setBackground(nbd);
+        ytNav.setBackgroundColor(YtSkin.bg());
         ytNav.setVisibility(View.GONE);
         for (int i = 0; i < YT_NAV.length; i++) {
             final int idx = i;
             View item = navItem(YT_NAV_ICONS[i], YT_NAV[i][0], v -> onYtNav(idx));
-            ytNav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            ytNav.addView(item, new LinearLayout.LayoutParams(0, dp(YtSkin.BAR_DP), 1));
             ytNavItems.add(item);
         }
-        root.addView(ytNav, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(ytNav, new LinearLayout.LayoutParams(-1, dp(YtSkin.BAR_DP)));
         // --- find bar ---
         findBar = new LinearLayout(this);
         findBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -716,10 +769,11 @@ public class MainActivity extends Activity {
         it.setGravity(Gravity.CENTER);
         it.setPadding(0, dp(7), 0, dp(5));
         ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Ds.icon(this, icon, Ds.muted()));
-        it.addView(iv, new LinearLayout.LayoutParams(dp(23), dp(23)));
-        TextView tv = Ds.text(this, label, 10, Ds.muted(), false);
+        iv.setImageDrawable(Ds.icon(this, icon, YtSkin.idle()));
+        it.addView(iv, new LinearLayout.LayoutParams(dp(YtSkin.ICON_DP), dp(YtSkin.ICON_DP)));
+        TextView tv = Ds.text(this, label, 10, YtSkin.idle(), false);
         tv.setGravity(Gravity.CENTER);
+        tv.setPadding(0, dp(4), 0, 0);
         it.addView(tv);
         it.setOnClickListener(c);
         return it;
@@ -739,6 +793,16 @@ public class MainActivity extends Activity {
         String u = cur == null ? null : cur.url;
         boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
         ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (ytNavLine != null) ytNavLine.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) {
+            if (!ytThemePolling) { ytThemePolling = true; ui.removeCallbacks(ytThemePoll); ui.postDelayed(ytThemePoll, 500); }
+            if (cur != null && !cur.dead) cur.wv.setBackgroundColor(YtSkin.bg());
+        } else {
+            ytThemePolling = false;
+            ui.removeCallbacks(ytThemePoll);
+            ytPageDark = -1; YtSkin.pageDark = -1;
+            if (cur != null && !cur.dead) applyWebTheme(cur.wv);
+        }
         if (ytTop != null) ytTop.setVisibility(on ? View.VISIBLE : View.GONE);
         // on YouTube the browser bar is not on screen at all: no address pill, no shield, no tabs.
         // It comes back the moment the page is not YouTube, so leaving is never a trap.
@@ -750,10 +814,30 @@ public class MainActivity extends Activity {
         for (int i = 0; i < YT_NAV.length; i++) {
             boolean here = isYtNavHere(u, i);
             android.view.ViewGroup it = (android.view.ViewGroup) ytNavItems.get(i);
-            ((ImageView) it.getChildAt(0)).setImageDrawable(Ds.icon(this, YT_NAV_ICONS[i], here ? Ds.primary() : Ds.muted()));
-            ((TextView) it.getChildAt(1)).setTextColor(here ? Ds.primary() : Ds.muted());
+            ((ImageView) it.getChildAt(0)).setImageDrawable(Ds.icon(this, YT_NAV_ICONS[i], here ? YtSkin.fg() : YtSkin.idle()));
+            ((TextView) it.getChildAt(1)).setTextColor(here ? YtSkin.fg() : YtSkin.idle());
         }
     }
+
+    /**
+     * Asks the page which theme it is drawn in. YouTube's theme is the account's setting, not the
+     * phone's, so a dark phone can be looking at a light YouTube page: the bars follow the page.
+     */
+    final Runnable ytThemePoll = new Runnable() {
+        @Override public void run() {
+            if (cur == null || cur.dead || ytTop == null || ytTop.getVisibility() != View.VISIBLE) { ytThemePolling = false; return; }
+            try {
+                cur.wv.evaluateJavascript(ContentFilter.YT_BG_JS, v -> {
+                    if (v == null) return;
+                    String r = v.replace("\"", "").trim();
+                    if (r.isEmpty()) return;
+                    int d = r.equals("1") ? 1 : 0;
+                    if (d != ytPageDark) { ytPageDark = d; YtSkin.pageDark = d; skinYtBars(); }
+                });
+            } catch (Throwable ignored) {}
+            ui.postDelayed(this, 2000);
+        }
+    };
 
     /** Which tab a YouTube page belongs to, so the bar can light it up. */
     static boolean isYtNavHere(String u, int i) {
@@ -788,7 +872,10 @@ public class MainActivity extends Activity {
 
     void applySystemBars() {
         Window w = getWindow();
-        w.setStatusBarColor(Ds.heroBar() ? Ds.primary() : Ds.bg()); w.setNavigationBarColor(Ds.bg());
+        // on YouTube the system bars are YouTube's surface too, so nothing frames the page in another colour
+        boolean yt = ytTop != null && ytTop.getVisibility() == View.VISIBLE;
+        w.setStatusBarColor(yt ? YtSkin.bg() : (Ds.heroBar() ? Ds.primary() : Ds.bg()));
+        w.setNavigationBarColor(yt ? YtSkin.bg() : Ds.bg());
         int f = (Ds.night() || Ds.heroBar()) ? 0 : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
         w.getDecorView().setSystemUiVisibility(f);
     }

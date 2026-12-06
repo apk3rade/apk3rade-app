@@ -1,0 +1,158 @@
+package com.mangoad.comango;
+
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import static org.junit.Assert.*;
+
+/**
+ * The two bars that stand in for the app's chrome on YouTube: YouTube's own colours, sizes and
+ * states, in both themes, and they follow the system when it flips while the page is open.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "w360dp-h780dp-xxhdpi")
+public class YtBarsTest {
+
+    static final int DARK_BG = 0xFF0F0F0F, DARK_FG = 0xFFFFFFFF, DARK_IDLE = 0xFFAAAAAA;
+    static final int LIGHT_BG = 0xFFFFFFFF, LIGHT_FG = 0xFF0F0F0F, LIGHT_IDLE = 0xFF606060;
+
+    /** theme 0 = follow the system, 1 = light, 2 = dark. */
+    static MainActivity open(int theme) {
+        RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit()
+            .putInt("theme", theme).putBoolean("noreels", false).commit();
+        Ds.noAnim = true; Ds.variant = 2; Ds.pal = 3; Ds.homeStyle = 0; Ds.mark = 4;
+        YtSkin.pageDark = -1;
+        return Robolectric.buildActivity(MainActivity.class).setup().get();
+    }
+
+    static Configuration night(boolean dark) {
+        Configuration c = new Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+        c.uiMode = (c.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+            | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        return c;
+    }
+
+    static int px(MainActivity a, int dp) { return Math.round(a.getResources().getDisplayMetrics().density * dp); }
+
+    static TextView label(MainActivity a, int i) {
+        return (TextView) ((ViewGroup) a.ytNavItems.get(i)).getChildAt(1);
+    }
+
+    static ImageView glyph(MainActivity a, int i) {
+        return (ImageView) ((ViewGroup) a.ytNavItems.get(i)).getChildAt(0);
+    }
+
+    @Test public void darkTakesYouTubesDarkPalette() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertEquals(DARK_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        assertEquals("the tab you are on", DARK_FG, label(a, 0).getCurrentTextColor());
+        assertEquals("every tab you are not on", DARK_IDLE, label(a, 3).getCurrentTextColor());
+        assertEquals(DARK_BG, ((ColorDrawable) a.ytTop.getBackground()).getColor());
+    }
+
+    @Test public void lightTakesYouTubesLightPalette() {
+        MainActivity a = open(1);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertEquals(LIGHT_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        assertEquals(LIGHT_FG, label(a, 0).getCurrentTextColor());
+        assertEquals(LIGHT_IDLE, label(a, 3).getCurrentTextColor());
+        assertEquals(LIGHT_BG, ((ColorDrawable) a.ytTop.getBackground()).getColor());
+    }
+
+    @Test public void theBarsAreYouTubesSizes() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        a.root.measure(View.MeasureSpec.makeMeasureSpec(px(a, 360), View.MeasureSpec.EXACTLY),
+                       View.MeasureSpec.makeMeasureSpec(px(a, 780), View.MeasureSpec.EXACTLY));
+        a.root.layout(0, 0, px(a, 360), px(a, 780));
+        assertEquals("a 56dp bottom bar", px(a, 56), a.ytNav.getHeight());
+        assertEquals("a 48dp top bar", px(a, 48), a.ytTop.getHeight());
+        assertEquals("24dp glyphs", px(a, 24), glyph(a, 0).getWidth());
+        assertEquals("24dp glyphs", px(a, 24), glyph(a, 0).getHeight());
+        assertEquals("one hairline between the page and the bar", px(a, 1), a.ytNavLine.getHeight());
+        assertEquals("the label is 10sp, YouTube's size", 10f, label(a, 0).getTextSize() / a.getResources().getDisplayMetrics().scaledDensity, 0.35f);
+        assertFalse("the label is not bold", label(a, 0).getTypeface().isBold());
+    }
+
+    @Test public void theBarIsFlatWithOneHairlineNotABoxedBorder() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertTrue("the surface is a plain fill", a.ytNav.getBackground() instanceof ColorDrawable);
+        assertEquals("YouTube's dark hairline", 0xFF272727, ((ColorDrawable) a.ytNavLine.getBackground()).getColor());
+        MainActivity b = open(0);
+        b.cur.url = "https://m.youtube.com/";
+        b.updateYtNav();
+        b.onConfigurationChanged(night(false));
+        assertEquals("and YouTube's light one", 0xFFE5E5E5, ((ColorDrawable) b.ytNavLine.getBackground()).getColor());
+    }
+
+    @Test public void theBarsFollowTheSystemWithoutARestart() {
+        MainActivity a = open(0);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        a.onConfigurationChanged(night(true));
+        assertTrue("the system went dark", Ds.dark);
+        assertEquals(DARK_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        assertEquals(DARK_FG, label(a, 0).getCurrentTextColor());
+        a.onConfigurationChanged(night(false));
+        assertFalse("and back", Ds.dark);
+        assertEquals(LIGHT_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        assertEquals(LIGHT_FG, label(a, 0).getCurrentTextColor());
+        assertEquals("the page is not rebuilt, so it keeps its place", 5, a.ytNavItems.size());
+    }
+
+    @Test public void theBarsFollowThePagesOwnThemeNotThePhones() {
+        MainActivity a = open(2);          // the phone is in dark mode
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertEquals("dark bars while the page has not said anything", DARK_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        YtSkin.pageDark = 0;               // the account's YouTube theme is light
+        a.skinYtBars();
+        assertEquals("a light page gets light bars, whatever the phone is set to",
+            LIGHT_BG, ((ColorDrawable) a.ytNav.getBackground()).getColor());
+        assertEquals(LIGHT_FG, label(a, 0).getCurrentTextColor());
+        YtSkin.pageDark = -1;
+    }
+
+    @Test public void thePageIsAskedWhichThemeItIsIn() {
+        assertTrue("the reading is a colour, not an attribute name that can change",
+            ContentFilter.YT_BG_JS.contains("getComputedStyle") && ContentFilter.YT_BG_JS.contains("0.2126"));
+        assertTrue("and it answers dark, light, or nothing yet", ContentFilter.YT_BG_JS.contains("return l<0.5?'1':'0'"));
+    }
+
+    @Test public void theSystemStatusBarTakesYouTubesSurfaceOnYouTube() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        a.applySystemBars();
+        assertEquals(DARK_BG, a.getWindow().getStatusBarColor());
+        a.cur.url = "https://example.com/";
+        a.updateYtNav();
+        a.applySystemBars();
+        assertEquals("on another site the app's own background is back", Ds.bg(), a.getWindow().getStatusBarColor());
+    }
+
+    @Test public void theTopBarKeepsItsThreeActionsAndNoLogo() {
+        MainActivity a = open(2);
+        int icons = 0;
+        for (int i = 0; i < a.ytTop.getChildCount(); i++) if (a.ytTop.getChildAt(i) instanceof ImageView) icons++;
+        assertEquals("search, the menu and the account: nothing else", 3, icons);
+        assertEquals("and no brand mark is copied into it: the search box and the gap make up the rest",
+            5, a.ytTop.getChildCount());
+    }
+}

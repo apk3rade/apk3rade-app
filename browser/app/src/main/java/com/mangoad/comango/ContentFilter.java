@@ -259,6 +259,21 @@ final class ContentFilter {
             + "}catch(e){}})(" + r + ");";
     }
 
+    /**
+     * Which theme the page itself is drawn in: '1' dark, '0' light, '' not known yet.
+     *
+     * YouTube's own theme is a setting of the account, not of the phone, so a phone in dark mode can
+     * be looking at a light YouTube page. Reading the page's real background is the only way the app's
+     * bars can promise to match it. The name of the attribute YouTube uses for this has changed once
+     * already, so this measures the colour instead of trusting a name.
+     */
+    static final String YT_BG_JS =
+        "(function(){try{var e=document.documentElement,c=getComputedStyle(e).backgroundColor,n=0;"
+        + "while((!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')&&n<4){e=(e===document.documentElement?document.body:e.parentElement);"
+        + "if(!e)break;c=getComputedStyle(e).backgroundColor;n++;}"
+        + "var m=c&&c.match(/[0-9.]+/g);if(!m||m.length<3)return '';"
+        + "var l=(0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255;return l<0.5?'1':'0';}catch(e){return ''}})()";
+
     /** True when the page is actually playing something, so the app knows whether to keep it alive. */
     static final String MEDIA_PLAYING_JS =
         "(function(){try{var m=document.querySelectorAll('video,audio');"

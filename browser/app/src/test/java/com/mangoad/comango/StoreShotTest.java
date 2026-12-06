@@ -50,9 +50,12 @@ public class StoreShotTest {
         f.set(target, value);
     }
 
-    static MainActivity light() {
+    static MainActivity light() { return themed(2); }
+
+    /** theme 0 = the system's, 1 = light, 2 = dark. */
+    static MainActivity themed(int th) {
         RuntimeEnvironment.getApplication().getSharedPreferences("mb", 0).edit()
-            .putInt("theme", 2)                 // the app's own dark look
+            .putInt("theme", th)
             .putBoolean("tile_circle", true)
             .putBoolean("menu_grid", true)
             .putBoolean("adblock", true)
@@ -166,6 +169,22 @@ public class StoreShotTest {
         a.cur.url = "https://m.youtube.com/";
         a.updateYtNav();
         save(shot(a.root, W, H), "nav-2-home");
+    }
+
+    @Test public void ytBarsDark() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = themed(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        save(shot(a.root, W, H), "bars-dark");
+    }
+
+    @Test public void ytBarsLight() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = themed(1);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        save(shot(a.root, W, H), "bars-light");
     }
 
     @Test public void navOnAnotherSite() throws Exception {
