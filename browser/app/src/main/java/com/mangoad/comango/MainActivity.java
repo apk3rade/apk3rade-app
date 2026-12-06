@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     boolean ytMode;            // opened from the YouTube Comango icon: no browser bar, no tabs
     int ytPageDark = -1;       // the theme the YouTube page itself is drawn in: 1 dark, 0 light, -1 not known
     boolean ytThemePolling;    // the page is being asked which theme it is in
+    boolean ytBarsHidden;      // the bars are slid off because he scrolled down
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
@@ -447,7 +448,6 @@ public class MainActivity extends Activity {
         ytTop.addView(ytTopSpacer, new LinearLayout.LayoutParams(0, 1, 1));
         ytTop.addView(iconBtn(R.drawable.ic_more, YtSkin.fg(), 44, 10, v -> showMenu()));
         ytTop.addView(iconBtn(R.drawable.ic_person, YtSkin.fg(), 44, 10, v -> { if (cur != null) cur.wv.loadUrl(YT_ACCOUNT); }));
-        root.addView(ytTop, new LinearLayout.LayoutParams(-1, dp(YtSkin.TOP_DP)));
         // --- progress ---
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100); progress.setVisibility(View.INVISIBLE);
@@ -494,12 +494,11 @@ public class MainActivity extends Activity {
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         // the video strip floats over the page: on a video it is a control, not a row of the app's
         // layout, and a row of chrome inside YouTube is exactly what he asked to get rid of
-        mountYtBar();
+        mountYtChrome();
         // --- YouTube's own bottom bar: ours, because the web drops its bar on a video page ---
         ytNavLine = new View(this);
         ytNavLine.setBackgroundColor(YtSkin.line());
         ytNavLine.setVisibility(View.GONE);
-        root.addView(ytNavLine, new LinearLayout.LayoutParams(-1, dp(1)));
         ytNav = new LinearLayout(this);
         ytNav.setGravity(Gravity.CENTER_VERTICAL);
         ytNav.setBackgroundColor(YtSkin.bg());
@@ -510,7 +509,6 @@ public class MainActivity extends Activity {
             ytNav.addView(item, new LinearLayout.LayoutParams(0, dp(YtSkin.BAR_DP), 1));
             ytNavItems.add(item);
         }
-        root.addView(ytNav, new LinearLayout.LayoutParams(-1, dp(YtSkin.BAR_DP)));
         // --- find bar ---
         findBar = new LinearLayout(this);
         findBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -803,6 +801,7 @@ public class MainActivity extends Activity {
         boolean on = u != null && !isTranslated(u) && (u.contains("youtube.com") || u.contains("youtu.be"));
         ytNav.setVisibility(on ? View.VISIBLE : View.GONE);
         if (ytNavLine != null) ytNavLine.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on && ytBarsHidden) { ytBarsHidden = false; animateBar(ytTop, 0); animateBar(ytBar, 0); animateBar(ytNav, 0); if (ytNavLine != null) animateBar(ytNavLine, 0); }
         if (on) {
             if (!ytThemePolling) { ytThemePolling = true; ui.removeCallbacks(ytThemePoll); ui.postDelayed(ytThemePoll, 500); }
             if (cur != null && !cur.dead) cur.wv.setBackgroundColor(YtSkin.bg());
@@ -1254,6 +1253,7 @@ public class MainActivity extends Activity {
             content.addView(ntp, new FrameLayout.LayoutParams(-1, -1));
             cur.wv.setVisibility(View.INVISIBLE);
         } else { ntp = null; if (cur != null) cur.wv.setVisibility(View.VISIBLE); }
+        mountYtChrome();
         if (overlay != null) { overlay.bringToFront(); }
     }
 
@@ -1359,6 +1359,7 @@ public class MainActivity extends Activity {
         t.incognito = incognito;
         if (HOME.equals(url) && !incognito && !store.sp.getString("home", "").isEmpty()) url = store.sp.getString("home", "");
         WebView w = new WebView(this);
+        w.setOnScrollChangeListener((v, sx, sy, osx, osy) -> onPageScroll(sy, osy));
         t.wv = w;
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
@@ -1510,17 +1511,67 @@ public class MainActivity extends Activity {
         applySystemBars();
     }
 
-    /** Puts the strip back over the page: the page area is emptied on every tab switch. */
-    void mountYtBar() {
-        if (ytBar == null || content == null || ytBar.getParent() == content) return;
-        if (ytBar.getParent() instanceof ViewGroup) ((ViewGroup) ytBar.getParent()).removeView(ytBar);
-        FrameLayout.LayoutParams ylp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        ylp.setMargins(dp(8), dp(6), dp(8), 0);
-        GradientDrawable ybg = new GradientDrawable();
-        ybg.setColor(Ds.surface()); ybg.setCornerRadius(dp(18)); ybg.setStroke(dp(1), Ds.primary());
-        ytBar.setBackground(ybg);
-        ytBar.setElevation(dp(6));
-        content.addView(ytBar, ylp);
+    /**
+     * The YouTube chrome sits over the page, not above it: that is what lets the bars slide away as
+     * he scrolls, the way the app does, instead of leaving a gap where they were. The page keeps
+     * room for them with its own padding, which scrolls up with the content.
+     */
+    void mountYtChrome() {
+        if (content == null) return;
+        if (ytTop != null && ytTop.getParent() != content) {
+            if (ytTop.getParent() instanceof ViewGroup) ((ViewGroup) ytTop.getParent()).removeView(ytTop);
+            content.addView(ytTop, new FrameLayout.LayoutParams(-1, dp(YtSkin.TOP_DP), Gravity.TOP));
+        }
+        if (ytBar != null && ytBar.getParent() != content) {
+            if (ytBar.getParent() instanceof ViewGroup) ((ViewGroup) ytBar.getParent()).removeView(ytBar);
+            FrameLayout.LayoutParams ylp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+            ylp.setMargins(dp(8), dp(YtSkin.TOP_DP) + dp(6), dp(8), 0);
+            GradientDrawable ybg = new GradientDrawable();
+            ybg.setColor(Ds.surface()); ybg.setCornerRadius(dp(18)); ybg.setStroke(dp(1), Ds.primary());
+            ytBar.setBackground(ybg);
+            ytBar.setElevation(dp(6));
+            content.addView(ytBar, ylp);
+        }
+        if (ytNavLine != null && ytNavLine.getParent() != content) {
+            if (ytNavLine.getParent() instanceof ViewGroup) ((ViewGroup) ytNavLine.getParent()).removeView(ytNavLine);
+            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(-1, dp(1), Gravity.BOTTOM);
+            llp.bottomMargin = dp(YtSkin.BAR_DP);
+            content.addView(ytNavLine, llp);
+        }
+        if (ytNav != null && ytNav.getParent() != content) {
+            if (ytNav.getParent() instanceof ViewGroup) ((ViewGroup) ytNav.getParent()).removeView(ytNav);
+            content.addView(ytNav, new FrameLayout.LayoutParams(-1, dp(YtSkin.BAR_DP), Gravity.BOTTOM));
+        }
+        // the page is added after the bars, so the bars have to be lifted back over it
+        if (ytTop != null) ytTop.bringToFront();
+        if (ytBar != null) ytBar.bringToFront();
+        if (ytNavLine != null) ytNavLine.bringToFront();
+        if (ytNav != null) ytNav.bringToFront();
+    }
+
+    /** The bars slide off as he scrolls down and come back on the way up, both together. */
+    void onPageScroll(int y, int old) {
+        if (ytTop == null || ytTop.getVisibility() != View.VISIBLE || inPip) return;
+        int dy = y - old;
+        if (dy > 6 && y > dp(YtSkin.TOP_DP) && !ytBarsHidden) slideYtBars(true);
+        else if (dy < -6 && ytBarsHidden) slideYtBars(false);
+    }
+
+    void slideYtBars(boolean hide) {
+        if (ytBarsHidden == hide) return;
+        ytBarsHidden = hide;
+        animateBar(ytTop, hide ? -Math.max(ytTop.getHeight(), dp(YtSkin.TOP_DP)) : 0);
+        if (ytBar != null && ytBar.getVisibility() == View.VISIBLE)
+            animateBar(ytBar, hide ? -(dp(YtSkin.TOP_DP) + ytBar.getHeight() + dp(6)) : 0);
+        animateBar(ytNav, hide ? Math.max(ytNav.getHeight(), dp(YtSkin.BAR_DP)) : 0);
+        if (ytNavLine != null) animateBar(ytNavLine, hide ? dp(YtSkin.BAR_DP) + dp(1) : 0);
+    }
+
+    void animateBar(View v, float to) {
+        if (v == null) return;
+        if (Ds.noAnim) { v.setTranslationY(to); return; }
+        v.animate().translationY(to).setDuration(180)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     void switchTo(Tab t) {
@@ -1530,7 +1581,7 @@ public class MainActivity extends Activity {
         content.removeAllViews(); ntp = null;
         if (t.wv.getParent() != null) ((ViewGroup) t.wv.getParent()).removeView(t.wv);
         content.addView(t.wv, new FrameLayout.LayoutParams(-1, -1));
-        mountYtBar();
+        mountYtChrome();
         refreshNtp();
         showUrl(t);
         if (t.incognito) topBar.setBackgroundColor(Ds.incognito()); else topBar.setBackground(Ds.barBg(this));

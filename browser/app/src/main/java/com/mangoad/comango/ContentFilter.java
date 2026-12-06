@@ -227,7 +227,9 @@ final class ContentFilter {
         return "(function(){try{var yc='ytm-header,ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytm-mobile-topbar-header-renderer{display:none!important}'"
             // the page keeps 48px of padding at the top to clear the header we just hid: that strip is
             // the empty band under our own bar, so it goes too and the chips row moves up under it
-            + "+'ytm-app{padding-top:0!important}'"
+            // our two bars stand over the page now, so the page keeps their height as its own padding:
+            // at rest nothing is hidden behind them, and on a scroll the padding goes up with the page
+            + "+'ytm-app{padding-top:48px!important;padding-bottom:56px!important}'"
             // the page lays out wider than the screen in places (the tab row measured 424px in a
             // 412px viewport), which is what makes a WebView shrink the whole page to fit: clamp it
             + "+'html,body{overflow-x:hidden!important;max-width:100%!important}'"

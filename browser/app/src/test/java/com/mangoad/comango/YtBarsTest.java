@@ -1,6 +1,8 @@
 package com.mangoad.comango;
 
 import android.content.res.Configuration;
+
+import java.util.HashSet;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -154,5 +156,41 @@ public class YtBarsTest {
         assertEquals("search, the menu and the account: nothing else", 3, icons);
         assertEquals("and no brand mark is copied into it: the search box and the gap make up the rest",
             5, a.ytTop.getChildCount());
+    }
+
+    @Test public void bothBarsSlideAwayTogetherAndComeBack() {
+        MainActivity a = open(2);
+        Ds.noAnim = true;
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertEquals("they start on screen", 0f, a.ytTop.getTranslationY(), 0.01f);
+        a.onPageScroll(600, 500);
+        assertTrue("scrolling down puts them away", a.ytBarsHidden);
+        assertTrue("the top bar leaves upwards", a.ytTop.getTranslationY() < 0);
+        assertTrue("the bottom bar leaves downwards", a.ytNav.getTranslationY() > 0);
+        a.onPageScroll(400, 500);
+        assertFalse("scrolling up brings them back", a.ytBarsHidden);
+        assertEquals(0f, a.ytTop.getTranslationY(), 0.01f);
+        assertEquals(0f, a.ytNav.getTranslationY(), 0.01f);
+    }
+
+    @Test public void aSmallScrollDoesNotFlickerTheBars() {
+        MainActivity a = open(2);
+        Ds.noAnim = true;
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        a.onPageScroll(104, 100);
+        assertFalse("a four pixel move is not a scroll", a.ytBarsHidden);
+    }
+
+    @Test public void theBarsStandOverThePageSoNothingJumpsWhenTheyLeave() {
+        MainActivity a = open(2);
+        a.cur.url = "https://m.youtube.com/";
+        a.updateYtNav();
+        assertEquals("the top bar is drawn over the page", a.content, a.ytTop.getParent());
+        assertEquals("and so is the bottom one", a.content, a.ytNav.getParent());
+        String js = ContentFilter.script(new HashSet<String>(), false);
+        assertTrue("the page keeps room for both bars in its own scrolling padding",
+            js.contains("ytm-app{padding-top:48px!important;padding-bottom:56px!important}"));
     }
 }

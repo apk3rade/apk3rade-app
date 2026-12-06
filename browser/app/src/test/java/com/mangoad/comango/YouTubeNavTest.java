@@ -82,8 +82,8 @@ public class YouTubeNavTest {
 
     @Test public void theBandUnderOurBarIsClosedUp() {
         String js = ContentFilter.script(new HashSet<String>(), false);
-        assertTrue("the page keeps 48px of padding for the header we hide: it has to go with it",
-            js.contains("ytm-app{padding-top:0!important}"));
+        assertTrue("the page keeps room for our two bars in its own padding, which scrolls with it",
+            js.contains("ytm-app{padding-top:48px!important;padding-bottom:56px!important}"));
         assertTrue("the page cannot be wider than the screen, or the WebView shrinks the whole page",
             js.contains("overflow-x:hidden"));
         assertTrue("edge to edge, with no gutter the app does not have", js.contains("ytm-rich-item-margin"));
