@@ -71,13 +71,45 @@ public class VideoBarTest {
         a.updateYtBar();
         assertEquals("the feed is not a video", View.GONE, a.ytBar.getVisibility());
         a.cur.url = VIDEO;
+        a.ytStripOn = true;   // he opens it from the menu
         a.updateYtBar();
         assertEquals(View.VISIBLE, a.ytBar.getVisibility());
+    }
+
+    /** Nothing of ours on the YouTube page until he asks for it. */
+    @Test public void theStripIsOffUntilHeAsksForIt() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.updateYtBar();
+        assertEquals("a fresh install shows no strip on a video", View.GONE, a.ytBar.getVisibility());
+        assertFalse(a.store.sp.getBoolean("yt_strip", false));
+    }
+
+    @Test public void theMenuEntryOpensItAndTheCloseButtonPutsItAway() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.openStrip();
+        assertEquals(View.VISIBLE, a.ytBar.getVisibility());
+        assertTrue("and it is remembered for the session", a.store.sp.getBoolean("yt_strip", false));
+        a.closeStrip();
+        assertEquals(View.GONE, a.ytBar.getVisibility());
+        assertFalse(a.store.sp.getBoolean("yt_strip", false));
+    }
+
+    @Test public void theMenuEntryCarriesTheSpeedAndTheDownload() {
+        MainActivity a = open();
+        a.cur.url = VIDEO;
+        a.setSpeed(1.5f);
+        String g = texts(a.menuView(() -> {}));
+        assertTrue("the menu says the speed", g.contains("×1.5"));
+        assertTrue("and offers the download of the page", g.contains("تحميل فيديو"));
+        a.setSpeed(1f);
     }
 
     @Test public void theStripNeverOffersToOpenTheApp() {
         MainActivity a = open();
         a.cur.url = VIDEO;
+        a.ytStripOn = true;
         a.updateYtBar();
         String t = texts(a.ytBar);
         assertFalse("he does not want our own open-in-app bar", t.contains("افتح التطبيق"));
@@ -88,6 +120,7 @@ public class VideoBarTest {
     @Test public void theSpeedOnTheStripIsTheSameSpeedAsSettings() {
         MainActivity a = open();
         a.cur.url = VIDEO;
+        a.ytStripOn = true;
         a.updateYtBar();
         a.setSpeed(1.5f);
         assertEquals("×1.5", a.ytSpeed.getText().toString());
@@ -100,6 +133,7 @@ public class VideoBarTest {
     @Test public void theAudioButtonIsTheSameSwitchAsSettings() {
         MainActivity a = open();
         a.cur.url = VIDEO;
+        a.ytStripOn = true;
         a.updateYtBar();
         assertFalse("off until asked for", a.bgAudio);
         a.ytAudio.performClick();
@@ -166,6 +200,7 @@ public class VideoBarTest {
     @Test public void theStripFloatsOverThePageAndTakesNoRoomFromIt() {
         MainActivity a = open();
         a.cur.url = VIDEO;
+        a.ytStripOn = true;
         a.updateYtBar();
         assertEquals("it is drawn inside the page area", a.content, a.ytBar.getParent());
         android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) a.ytBar.getLayoutParams();

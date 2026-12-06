@@ -131,6 +131,7 @@ public class StoreShotTest {
         if (System.getProperty("render") == null) return;
         MainActivity a = light();
         a.cur.url = "https://youtu.be/dQw4w9WgXcQ";
+        a.ytStripOn = true;
         a.updateYtBar();
         View bar = a.ytBar;
         if (bar.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) bar.getParent()).removeView(bar);
@@ -169,6 +170,14 @@ public class StoreShotTest {
         a.cur.url = "https://m.youtube.com/";
         a.updateYtNav();
         save(shot(a.root, W, H), "nav-2-home");
+    }
+
+    @Test public void navTheMenuCarriesTheStripEntry() throws Exception {
+        if (System.getProperty("render") == null) return;
+        MainActivity a = light();
+        a.cur.url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ";
+        View m = a.menuView(() -> {});
+        save(shot(card(a, m, 0, 0, "القائمة: مدخل واحد يفتح شريط السرعة والتحميل، والشريط مقفول افتراضيا."), W, H), "nav-4-menu");
     }
 
     @Test public void ytBarsDark() throws Exception {

@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     boolean ytThemePolling;    // the page is being asked which theme it is in
     boolean ytBarsHidden;      // the bars are slid off because he scrolled down
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
+    boolean ytStripOn;         // the speed/download strip is off until he asks for it from the menu
     long sleepAt;              // ms, 0 when no timer
     boolean sleepAtEnd;        // close when the video ends
     boolean sleepDone;
@@ -147,6 +148,7 @@ public class MainActivity extends Activity {
         desktop = store.flag("desktop", false);
         adblock = store.flag("adblock", true);
         bgAudio = store.flag("bg_audio", false);
+        ytStripOn = store.sp.getBoolean("yt_strip", false);
         speed = store.sp.getFloat("speed", 1f);
         noReels = store.flag("noreels", false);
         loadMonth();
@@ -460,6 +462,7 @@ public class MainActivity extends Activity {
         GradientDrawable ybd = new GradientDrawable(); ybd.setColor(Ds.surface()); ybd.setStroke(dp(1), Ds.primary());
         ytBar.setBackground(ybd);
         ytBar.setVisibility(View.GONE);
+        ytBar.addView(iconBtn(R.drawable.ic_close, Ds.muted(), 34, 6, v -> closeStrip()));
         TextView speedCap = Ds.text(this, "السرعة", 12, Ds.muted(), false);
         speedCap.setPadding(dp(2), dp(10), dp(8), dp(10));
         ytBar.addView(speedCap);
@@ -870,12 +873,29 @@ public class MainActivity extends Activity {
     void updateYtBar() {
         if (ytBar == null) return;
         String u = cur == null ? null : cur.url;
-        boolean on = u != null && isVideoPage(u);
+        // off by default: nothing of ours sits on the YouTube page unless he opened the strip himself
+        boolean on = ytStripOn && u != null && isVideoPage(u);
         ytBar.setVisibility(on ? View.VISIBLE : View.GONE);
         if (!on || ytSpeed == null || ytAudio == null) return;
         ytSpeed.setText(speedLabel());
         ytAudio.setImageDrawable(Ds.icon(this, R.drawable.ic_movie, bgAudio ? Ds.primary() : Ds.muted()));
         ytAudio.setContentDescription(bgAudio ? "الصوت في الخلفية شغال" : "تشغيل الصوت في الخلفية");
+    }
+
+    /** The menu entry: the strip is his to open, and it stays until he closes it. */
+    void openStrip() {
+        if (cur == null || cur.url == null || !isVideoPage(cur.url)) { toast("افتح فيديو الأول"); return; }
+        ytStripOn = true;
+        store.sp.edit().putBoolean("yt_strip", true).apply();
+        updateYtBar();
+        toast("شريط السرعة والتحميل ظهر فوق الفيديو");
+    }
+
+    void closeStrip() {
+        ytStripOn = false;
+        store.sp.edit().putBoolean("yt_strip", false).apply();
+        updateYtBar();
+        toast("الشريط اتقفل، تقدر تفتحه من القائمة");
     }
 
     void applySystemBars() {
@@ -2130,7 +2150,7 @@ public class MainActivity extends Activity {
                 {R.drawable.ic_download, "التحميلات", 4}, {R.drawable.ic_movie, "تحميل فيديو", 5}, {R.drawable.ic_find, "بحث بالصفحة", 6}, {R.drawable.ic_desktop, "الكمبيوتر", 7},
                 {R.drawable.ic_translate, "ترجمة الصفحة", 9}, {R.drawable.ic_pdf, "حفظ PDF", 10},
                 {R.drawable.ic_home, "أضف للشاشة", 11}, {R.drawable.ic_translate, "الأدوات", 12}, {R.drawable.ic_movie, sleepMenuLabel(), 13}, {R.drawable.ic_home, "يوتيوب كومانجو", 14},
-                {R.drawable.ic_search, "شريط العنوان", 15}};
+                {R.drawable.ic_search, "شريط العنوان", 15}, {R.drawable.ic_movie, "السرعة " + speedLabel(), 16}};
                         for (final Object[] it : its) {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(2), dp(8), dp(2), dp(8));
                 ImageView iv = new ImageView(this); iv.setImageDrawable(Ds.icon(this, (Integer) it[0], Ds.pal > 0 ? Ds.primary() : 0xFFFFFFFF)); iv.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -2157,6 +2177,7 @@ public class MainActivity extends Activity {
             {R.drawable.ic_home, "أضف الشاشة الرئيسية", 11},
             {R.drawable.ic_translate, "الأدوات", 12},
             {R.drawable.ic_search, "شريط العنوان", 15},
+            {R.drawable.ic_movie, "السرعة والتحميل · " + speedLabel(), 16},
             {R.drawable.ic_settings, "الإعدادات", 8}};
         for (final Object[] it : items) {
             View r = row((Integer) it[0], (String) it[1], null, v -> { dismiss.run(); menuAction((Integer) it[2]); });
@@ -2321,6 +2342,7 @@ public class MainActivity extends Activity {
             case 13: sleepDialog(); break;
             case 14: maybeYtInstallPrompt(true); break;
             case 15: showAddressBar(); break;
+            case 16: openStrip(); break;
         }
     }
 
