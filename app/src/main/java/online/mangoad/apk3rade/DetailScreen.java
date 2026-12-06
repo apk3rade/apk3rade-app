@@ -11,6 +11,8 @@ import android.widget.*;
 
 final class DetailScreen extends Screen {
   String slug; AppItem item; FrameLayout root; ProgBtn btn; Acct.Purchase pi; boolean pAsked;
+  TextView why; // one short line under the button when the full size is shown instead of a patch
+  boolean primed; // the installed APK has been through one hashing attempt
   final Runnable lis = () -> { if (btn != null && item != null) updateButton(); };
   DetailScreen(String slug, AppItem preload) { this.slug = slug; this.item = preload; }
   @Override View create() {
@@ -30,7 +32,7 @@ final class DetailScreen extends Screen {
         try {
           item = Api.app(j); title = item.name; render();
           // a deep link does not know the package before the first answer: ask once more now that it does
-          if (!askedInstalled && !item.pkg.isEmpty() && Delta.installedVc(a, item.pkg) > 0) { askedInstalled = true; Delta.prime(a, item.pkg, DetailScreen.this::fetch); }
+          if (!askedInstalled && !item.pkg.isEmpty() && Delta.installedVc(a, item.pkg) > 0) { askedInstalled = true; Delta.prime(a, item.pkg, () -> { primed = true; fetch(); }); }
         } catch (Exception e) { if (item == null) showErr(); }
       }
       public void fail(String e, boolean had) { if (item == null) showErr(); }
@@ -108,10 +110,13 @@ final class DetailScreen extends Screen {
     LinearLayout bar = U.col(c); bar.setBackgroundColor(T.surface); View ln = new View(c); ln.setBackgroundColor(T.line); bar.addView(ln, U.lp(-1, 1));
     btn = new ProgBtn(c); btn.setOnClickListener(v -> Act.click(a, item, () -> updateButton(), this));
     LinearLayout.LayoutParams bp = U.lp(-1, T.dp(c, 52)); bp.setMargins(T.dp(c, 16), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12)); bar.addView(btn, bp);
+    why = U.tv(c, "", 12.5f, T.muted, 400, 18); why.setGravity(Gravity.CENTER); why.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    why.setVisibility(View.GONE);
+    LinearLayout.LayoutParams wp = U.lp(-1, -2); wp.setMargins(T.dp(c, 16), 0, T.dp(c, 16), T.dp(c, 10)); bar.addView(why, wp);
     page.addView(bar, U.lp(-1, -2));
     root.addView(page); updateButton();
     // the patch base is the APK the system has installed; hash it once off the main thread, then re-check the button
-    Delta.prime(a, it.pkg, () -> { if (btn != null && item != null) updateButton(); });
+    Delta.prime(a, it.pkg, () -> { primed = true; if (btn != null && item != null) updateButton(); });
   }
   /** The store's own wait, shown where the button is: a big countdown, then the download starts by itself. */
   void countdown(final int secs, final Runnable done) {
@@ -161,6 +166,10 @@ final class DetailScreen extends Screen {
       case Act.RESUME: btn.set("استئناف التنزيل", R.drawable.ic_download, false, 1); break;
       case Act.UPDATE: btn.set(Act.updateLabel(a, item), R.drawable.ic_download, false, 1); break;
       default: btn.set(mem ? "تحميل للأعضاء" : "تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
+    }
+    if (why != null) {
+      String w = s == Act.UPDATE ? Delta.why(a, item, primed) : "";
+      if (w.isEmpty()) why.setVisibility(View.GONE); else { why.setText(w); why.setVisibility(View.VISIBLE); }
     }
   }
   /** Member-only edition that this account has not bought: the button says so. An owned edition downloads like any app. */

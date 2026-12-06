@@ -20,18 +20,13 @@ final class Delta {
 
   private Delta() { }
 
-  /** The API can switch patches off for everyone without shipping an app update. */
-  static boolean enabled(Context c) { return !T.p(c).getBoolean("deltas_off", false); }
-
-  static void note(Context c, AppItem it) {
-    if (it == null || it.deltasEnabled < 0) return;
-    boolean off = it.deltasEnabled == 0;
-    if (off != T.p(c).getBoolean("deltas_off", false)) T.p(c).edit().putBoolean("deltas_off", off).apply();
-  }
-
-  /** The patch to use for this app right now, or null when the full APK is the right answer. */
+  /**
+   * The patch to use for this app right now, or null when the full APK is the right answer. The
+   * on/off decision is this app's own answer (deltas_enabled in its response): one app's page can
+   * never switch the patch path off for another app.
+   */
   static Info info(Context c, AppItem it) {
-    if (it == null || !enabled(c)) return null;
+    if (it == null || it.deltasEnabled == 0) return null;
     if (it.patchUrl.isEmpty() || it.patchFromSha.isEmpty() || it.patchSha.isEmpty()) return null;
     if (it.patchSize <= 0 || it.patchFullSize <= 0) return null;
     if (it.patchSize > (long) (it.patchFullSize * MAX_RATIO)) return null;
@@ -45,6 +40,22 @@ final class Delta {
     d.patchSize = it.patchSize;
     d.fullSize = it.patchFullSize;
     return d;
+  }
+
+  /**
+   * Empty when a patch will be used for this update; otherwise one short line saying why the full
+   * size is on the button. hashed = the installed APK has been through one hashing attempt, so a
+   * still-missing sha means hashing failed rather than has not finished yet.
+   */
+  static String why(Context c, AppItem it, boolean hashed) {
+    if (it == null) return "";
+    Info d = info(c, it);
+    if (d == null) return "مفيش تحديث بالفرق للتطبيق ده";
+    if (base(c, d.fromSha, it.pkg, false) != null) return "";
+    if (installedApk(c, it.pkg) == null) return "مش قادرين نقرأ النسخة المثبتة";
+    String sha = installedShaCached(c, it.pkg);
+    if (sha == null) return hashed ? "مش قادرين نقرأ النسخة المثبتة" : "بنتأكد من النسخة المثبتة…";
+    return "النسخة المثبتة مش مطابقة";
   }
 
   /** versionCode of the installed app, 0 when it is not installed. Cheap: reads the package record only. */

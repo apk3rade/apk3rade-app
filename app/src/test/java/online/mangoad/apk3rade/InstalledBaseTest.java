@@ -87,4 +87,64 @@ public class InstalledBaseTest {
     shadowOf(c.getPackageManager()).removePackage(PKG);
     assertEquals(null, Delta.base(c, SHA_060, PKG));
   }
+
+  /** A store item offering the 0.6.0 to 0.6.3 patch, the way the live API describes it. */
+  static AppItem item(String fromSha) {
+    AppItem a = new AppItem();
+    a.pkg = PKG; a.slug = PKG; a.version = "0.6.3"; a.sha = SHA_063;
+    a.patchUrl = "https://example.invalid/browser-0.6.0-to-0.6.3.patch";
+    a.patchSha = "9d5b7ff3"; a.patchFromSha = fromSha; a.patchToSha = SHA_063;
+    a.patchSize = 1036132; a.patchFullSize = 100163955;
+    return a;
+  }
+
+  /**
+   * The patch switch belongs to the app whose page is open. Before 3.6.4 one app page could write a
+   * global pref that silently turned patches off for every other app.
+   */
+  @Test public void oneAppCannotTurnPatchesOffForAnother() throws Exception {
+    File a = new File(APK_060);
+    assumeTrue(a.exists());
+    Context c = RuntimeEnvironment.getApplication();
+    File dir = new File("/tmp/instbase2");
+    dir.mkdirs();
+    File base = new File(dir, "base.apk");
+    copy(a, base);
+    ApplicationInfo ai = new ApplicationInfo();
+    ai.packageName = PKG; ai.sourceDir = base.getAbsolutePath(); ai.dataDir = dir.getAbsolutePath();
+    PackageInfo pi = new PackageInfo();
+    pi.packageName = PKG; pi.versionName = "0.6.0"; pi.versionCode = 14; pi.applicationInfo = ai;
+    shadowOf(c.getPackageManager()).installPackage(pi);
+    assertEquals(SHA_060, Delta.installedSha(c, PKG)); // hash once, the way the page primes it
+
+    AppItem good = item(SHA_060);
+    assertNotNull("a normal item with the installed base on offer must give a patch", Delta.info(c, good));
+
+    // the old defect: some other app's page had written the global switch
+    T.p(c).edit().putBoolean("deltas_off", true).apply();
+    assertNotNull("another app's answer must not switch this app's patch off", Delta.info(c, good));
+    T.p(c).edit().remove("deltas_off").apply();
+
+    // but this app's own answer can
+    good.deltasEnabled = 0;
+    assertEquals(null, Delta.info(c, good));
+    good.deltasEnabled = 1;
+    assertNotNull(Delta.info(c, good));
+
+    // the reason line: empty when the patch is going to be used
+    assertEquals("", Delta.why(c, good, true));
+    assertEquals("النسخة المثبتة مش مطابقة", Delta.why(c, item(SHA_063), true));
+    assertEquals("مفيش تحديث بالفرق للتطبيق ده", Delta.why(c, new AppItem(), true));
+
+    // nothing hashed yet: still checking, and only after an attempt may we say it cannot be read
+    T.p(c).edit().remove("apksha_" + PKG).apply();
+    assertEquals("بنتأكد من النسخة المثبتة…", Delta.why(c, good, false));
+    assertEquals("مش قادرين نقرأ النسخة المثبتة", Delta.why(c, good, true));
+    Delta.installedSha(c, PKG);
+    assertEquals("a hash that lands later clears the line", "", Delta.why(c, good, true));
+
+    // an install the system keeps out of reach is named as such, not silently shown as a full size
+    shadowOf(c.getPackageManager()).removePackage(PKG);
+    assertEquals("مش قادرين نقرأ النسخة المثبتة", Delta.why(c, good, true));
+  }
 }

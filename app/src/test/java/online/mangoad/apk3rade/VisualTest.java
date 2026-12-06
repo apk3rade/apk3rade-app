@@ -264,4 +264,49 @@ public class VisualTest {
       sc.done(); settle(300); shot(a, s + "-adv-done"); shot(a, s + "-adv-done-tall", 780, 5600);
     }
   }
+
+  /** 3.6.4: the one line under the update button when the full size is shown instead of a patch. */
+  @Test public void whyLine() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    String slug = "com.mangoad.comango";
+    String from = "408df3d4c6e6b7c474d9480e0299cd83aed650d34d5b40cd823b91c05c11f99a";
+    String to = "8b9208a4beee4cd96f8750c8f1ce64d0721a3a0d2d11487877ae6bb31425d0ce";
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Net.init(c); Net.offline = true; seed();
+      // a fake install so the page is in the update state and the button has a reason to give
+      File dir = new File("/tmp/vis/whybase"); dir.mkdirs();
+      File base = new File(dir, "base.apk");
+      try (FileOutputStream o = new FileOutputStream(base)) { o.write(new byte[4096]); }
+      android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
+      ai.packageName = slug; ai.sourceDir = base.getAbsolutePath(); ai.dataDir = dir.getAbsolutePath();
+      android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
+      pi.packageName = slug; pi.versionName = "0.6.0"; pi.versionCode = 14; pi.applicationInfo = ai;
+      org.robolectric.Shadows.shadowOf(c.getPackageManager()).installPackage(pi);
+      T.p(c).edit().putInt("theme", th).apply();
+      T.p(c).edit().remove("apksha_" + slug).apply();
+      String delta = ",\"delta\":{\"patch_url\":\"https://example.invalid/p.patch\",\"patch_sha256\":\"9d5b7ff3\",\"from_sha256\":\"" + from + "\",\"to_sha256\":\"" + to + "\",\"patch_size\":1057575,\"full_size\":100163955}";
+      String json = "{\"id\":43,\"slug\":\"" + slug + "\",\"name\":\"Comango\",\"package\":\"" + slug + "\",\"version\":\"0.6.4\",\"size\":\"95.5 MB\",\"size_mb\":95.5,\"category\":\"أدوات\",\"short_desc\":\"متصفح عربي\",\"sha256\":\"" + to + "\"" + delta + "}";
+      Net.writeFile(new File(Net.apiDir, Net.hash(Api.uApp(slug, 14, ""))), json.getBytes("UTF-8"));
+      MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+      a.insetTop = 56; a.insetBot = 56; a.applyInsets();
+      settle(600); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      a.push(new DetailScreen(slug, Api.app(json)));
+      settle(2500); shot(a, s + "-why-mismatch");
+      // and the same page when the store offers no patch for this app at all
+      T.p(c).edit().remove("apksha_" + slug).apply();
+      String noDelta = "{\"id\":43,\"slug\":\"" + slug + "\",\"name\":\"Comango\",\"package\":\"" + slug + "\",\"version\":\"0.6.4\",\"size\":\"95.5 MB\",\"size_mb\":95.5,\"category\":\"أدوات\",\"sha256\":\"" + to + "\"}";
+      Net.writeFile(new File(Net.apiDir, Net.hash(Api.uApp(slug, 14, ""))), noDelta.getBytes("UTF-8"));
+      a.push(new DetailScreen(slug, Api.app(noDelta)));
+      settle(2000); shot(a, s + "-why-nopatch");
+      // and the same page when the patch really does apply: the size on the button, no reason line
+      T.p(c).edit().remove("apksha_" + slug).apply();
+      String junk = PatchCore.hex(PatchCore.sha256(base));
+      String goodDelta = delta.replace(from, junk);
+      String goodJson = json.replace(delta, goodDelta);
+      Net.writeFile(new File(Net.apiDir, Net.hash(Api.uApp(slug, 14, ""))), goodJson.getBytes("UTF-8"));
+      a.push(new DetailScreen(slug, Api.app(goodJson)));
+      settle(2500); shot(a, s + "-why-patch");
+    }
+  }
 }
