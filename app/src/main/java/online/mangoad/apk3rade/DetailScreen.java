@@ -13,6 +13,7 @@ final class DetailScreen extends Screen {
   String slug; AppItem item; FrameLayout root; ProgBtn btn; Acct.Purchase pi; boolean pAsked;
   TextView why; // one short line under the button when the full size is shown instead of a patch
   boolean primed; // the installed APK has been through one hashing attempt
+  boolean paying; // the payment page is open and we are waiting for the store to confirm
   final Runnable lis = () -> { if (btn != null && item != null) updateButton(); };
   DetailScreen(String slug, AppItem preload) { this.slug = slug; this.item = preload; }
   @Override View create() {
@@ -39,7 +40,7 @@ final class DetailScreen extends Screen {
     });
   }
   void showErr() { root.removeAllViews(); LinearLayout l = U.col(a); l.addView(U.appBar(a, "", () -> a.pop(), 0, null)); l.addView(U.errorView(a, "لا يوجد اتصال بالإنترنت", () -> { loading(); fetch(); }), new LinearLayout.LayoutParams(-1, 0, 1)); root.addView(l); }
-  @Override void onShow() { Dl.listeners.add(lis); if (item != null && btn != null) updateButton(); if (pAsked) loadPurchase(); }
+  @Override void onShow() { Dl.listeners.add(lis); if (item != null && btn != null) updateButton(); if (pAsked) loadPurchase(); if (paying) Act.waitForOwned(a, slug, 60, () -> { paying = false; loadPurchase(); }); }
   @Override void onHide() { Dl.listeners.remove(lis); }
   LinearLayout.LayoutParams side(int top) { LinearLayout.LayoutParams p = U.lp(-1, -2); p.setMargins(T.dp(a, 16), T.dp(a, top), T.dp(a, 16), 0); return p; }
   void render() {
@@ -57,7 +58,7 @@ final class DetailScreen extends Screen {
     LinearLayout bd = U.row(c);
     boolean mem = isMem();
     if (!it.cat.isEmpty()) bd.addView(U.badge(c, it.cat, 0));
-    LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, mem ? "أعضاء" : "مجاني", 1), gp);
+    LinearLayout.LayoutParams gp = U.lp(-2, -2); gp.setMarginStart(T.dp(c, 8)); bd.addView(U.badge(c, pi != null && pi.amount > 0 ? "مدفوع" : mem ? "أعضاء" : "مجاني", 1), gp);
     m.addView(bd, U.lpm(-2, -2, 8));
     String dlc = Fmt.downloads(it.downloads);
     if (!dlc.isEmpty()) m.addView(U.caption(c, dlc), U.lpm(-2, -2, 4));
@@ -71,7 +72,7 @@ final class DetailScreen extends Screen {
     if (Act.installed(a, it.pkg) != null) col.addView(autoCard(c), side(12));
     if (item.premium || Store.premiumOnly(item.slug)) { if (!pAsked) { pAsked = true; loadPurchase(); } }
     if (pi != null && pi.owned) col.addView(ownedCard(c), side(16));
-    else if (mem) col.addView(premiumCard(c), side(16));
+    else if (mem && (pi == null || pi.amount <= 0)) col.addView(premiumCard(c), side(16)); // a priced app shows the price card only
     if (pi != null && !pi.owned) { View pc = purchaseCard(c); if (pc != null) col.addView(pc, side(12)); }
     // screenshots
     if (!it.shots.isEmpty()) {
@@ -108,7 +109,7 @@ final class DetailScreen extends Screen {
     sv.addView(col); page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     // sticky action bar
     LinearLayout bar = U.col(c); bar.setBackgroundColor(T.surface); View ln = new View(c); ln.setBackgroundColor(T.line); bar.addView(ln, U.lp(-1, 1));
-    btn = new ProgBtn(c); btn.setOnClickListener(v -> Act.click(a, item, () -> updateButton(), this));
+    btn = new ProgBtn(c); btn.setOnClickListener(v -> onAction());
     LinearLayout.LayoutParams bp = U.lp(-1, T.dp(c, 52)); bp.setMargins(T.dp(c, 16), T.dp(c, 12), T.dp(c, 16), T.dp(c, 12)); bar.addView(btn, bp);
     why = U.tv(c, "", 12.5f, T.muted, 400, 18); why.setGravity(Gravity.CENTER); why.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
     why.setVisibility(View.GONE);
@@ -118,6 +119,25 @@ final class DetailScreen extends Screen {
     // the patch base is the APK the system has installed; hash it once off the main thread, then re-check the button
     Delta.prime(a, it.pkg, () -> { primed = true; if (btn != null && item != null) updateButton(); });
   }
+  /** The bottom button: buy while the account does not own a paid app, download or install once it does. */
+  void onAction() {
+    if (item == null || paying) return;
+    if (item.premium && !(pi != null && pi.owned)) {
+      if (pi == null) { loadPurchase(); return; }
+      if (pi.amount > 0) { buyNow(); return; }
+    }
+    Act.click(a, item, () -> updateButton(), this);
+  }
+
+  /** Pay at the store's gateway, then keep asking until the account owns the app. The manual transfer screen stays as the fallback. */
+  void buyNow() {
+    if (paying) return;
+    paying = true; updateButton();
+    Act.pay(a, item,
+        () -> Act.waitForOwned(a, slug, 60, () -> { paying = false; loadPurchase(); }),
+        () -> { paying = false; updateButton(); openPurchase(); });
+  }
+
   /** The store's own wait, shown where the button is: a big countdown, then the download starts by itself. */
   void countdown(final int secs, final Runnable done) {
     final Context c = a;
@@ -157,6 +177,16 @@ final class DetailScreen extends Screen {
   void updateButton() {
     if (item == null || btn == null) return;
     if (Act.preparing.contains(item.slug)) { btn.set("بنجهّز رابط التحميل…", 0, true, 0.35f); return; }
+    if (paying) { btn.set("بانتظار تأكيد الدفع…", 0, true, 0.5f); if (why != null) why.setVisibility(View.GONE); return; }
+    // a paid app the account does not own: the price and the buy action are the only action on this page
+    if (item.premium && !(pi != null && pi.owned)) {
+      if (pi == null) { btn.set("بنتأكد من حسابك…", 0, true, 0.5f); if (why != null) why.setVisibility(View.GONE); return; }
+      if (pi.amount > 0) {
+        btn.set(Acct.price(pi.amount, pi.currency), 0, false, 1); // the price sits where تثبيت sits, like the Play store
+        if (why != null) { why.setText("التطبيق ده بيتحمّل بعد الشراء بس"); why.setVisibility(View.VISIBLE); }
+        return;
+      }
+    }
     int s = Act.state(a, item); String sz = Fmt.size(item);
     boolean mem = isMem();
     switch (s) {
@@ -234,8 +264,8 @@ final class DetailScreen extends Screen {
     top.addView(U.tv(c, "اشتري النسخة الكاملة", 16, T.text, 700, 23), new LinearLayout.LayoutParams(0, -2, 1));
     top.addView(U.tv(c, Acct.price(pi.amount, pi.currency), 20, T.primary, 700, 28));
     b.addView(top, rej ? U.lpm(-1, -2, 10) : U.lp(-1, -2));
-    b.addView(U.caption(c, "تحويل من موبايلك في 3 خطوات، وإحنا نفعّلها لك بعد ما نراجع التحويل."), U.lpm(-1, -2, 4));
-    TextView buy = U.button(c, "اشتري دلوقتي · " + Acct.price(pi.amount, pi.currency), 0, false, v -> buy());
+    b.addView(U.caption(c, "الدفع بيتم على صفحة المتجر، والنسخة بتتفعّل على حسابك أول ما الدفع يتأكد. طرق الدفع التانية فيها التحويل اليدوي."), U.lpm(-1, -2, 4));
+    TextView buy = U.button(c, "طرق الدفع التانية", 1, false, v -> openPurchase());
     buy.setContentDescription("شراء النسخة بسعر " + Acct.price(pi.amount, pi.currency));
     b.addView(buy, U.lpm(-1, T.dp(c, 50), 14));
     return b;

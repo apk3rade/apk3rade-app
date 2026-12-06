@@ -309,4 +309,33 @@ public class VisualTest {
       settle(2500); shot(a, s + "-why-patch");
     }
   }
+
+  /** 3.7.0: on a paid app the account has not bought, the price sits where the install word sits and there is no download. */
+  @Test public void paidPage() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    String slug = "com.mangoad.comango";
+    String to = "8b9208a4beee4cd96f8750c8f1ce64d0721a3a0d2d11487877ae6bb31425d0ce";
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Net.init(c); Net.offline = true; seed();
+      T.p(c).edit().putInt("theme", th).apply();
+      String json = "{\"id\":43,\"slug\":\"" + slug + "\",\"name\":\"Comango\",\"package\":\"" + slug + "\",\"version\":\"0.6.4\",\"size\":\"95.5 MB\",\"size_mb\":95.5,\"category\":\"أدوات\",\"premium_enabled\":true,\"short_desc\":\"متصفح عربي\",\"sha256\":\"" + to + "\"}";
+      Acct.Purchase p = new Acct.Purchase();
+      p.slug = slug; p.name = "Comango"; p.available = true; p.loggedIn = true; p.owned = false; p.amount = 15; p.currency = "EGP";
+      p.instructions = "حوّل المبلغ على الرقم ثم ارفع الإيصال";
+      Acct.Method m = new Acct.Method(); m.id = "vodafone"; m.label = "فودافون كاش"; m.account = "01000000000"; m.holder = "إيبك عربي";
+      p.methods.add(m);
+      MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+      a.insetTop = 56; a.insetBot = 56; a.applyInsets();
+      settle(600); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      DetailScreen d = new DetailScreen(slug, Api.app(json)); d.pi = p; d.pAsked = true;
+      a.push(d);
+      settle(1500); shot(a, s + "-paid-locked");
+      Acct.Purchase own = new Acct.Purchase();
+      own.slug = slug; own.name = "Comango"; own.available = true; own.owned = true; own.amount = 15; own.currency = "EGP";
+      DetailScreen d2 = new DetailScreen(slug, Api.app(json)); d2.pi = own; d2.pAsked = true;
+      a.push(d2);
+      settle(1500); shot(a, s + "-paid-owned");
+    }
+  }
 }

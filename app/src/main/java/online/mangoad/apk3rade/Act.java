@@ -45,6 +45,12 @@ final class Act {
   static void click(MainActivity a, AppItem it, Runnable refresh, DetailScreen host) {
     try {
       int s = state(a, it); Dl.Rec r = Dl.byApp(it.slug, it.version);
+      // a paid app is never downloaded before the account owns it: the page offers the buy action instead
+      if (it.premium && !Acct.owned(it.slug)) {
+        if (!onDetail(a, it.slug)) { try { a.push(new DetailScreen(it.slug, it)); } catch (Throwable t) { } }
+        else Toast.makeText(a, "التطبيق ده محتاج شراء الأول", Toast.LENGTH_SHORT).show();
+        return;
+      }
       if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } Toast.makeText(a, "مثبت على جهازك، لكن لا يمكن فتحه من هنا", Toast.LENGTH_SHORT).show(); return; }
       if (s == INSTALL && r != null) { Installer.install(a, r); return; }
       if (s == RUNNING || preparing.contains(it.slug)) return;
@@ -133,6 +139,47 @@ final class Act {
       }
     });
   }
+  /**
+   * One tap on a paid app: the store's payment page in the browser, then we keep asking the store
+   * until the account owns the app. The buy action exists only because the app cannot be downloaded yet.
+   */
+  static void pay(final MainActivity a, final AppItem it, final Runnable started, final Runnable unavailable) {
+    Net.async(() -> { try { return Acct.payStart(it.slug); } catch (Acct.Err e) { throw new RuntimeException(e.code); } }, new Net.Cb<Acct.PayLink>() {
+      public void ok(Acct.PayLink l) {
+        try {
+          Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url));
+          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+          a.startActivity(i);
+        } catch (Exception e) {
+          Toast.makeText(a, "مفيش متصفح على الجهاز", Toast.LENGTH_LONG).show();
+          if (unavailable != null) unavailable.run();
+          return;
+        }
+        if (started != null) started.run();
+      }
+      public void fail(String e) {
+        if ("login_required".equals(e)) {
+          Toast.makeText(a, Acct.ar("login_required"), Toast.LENGTH_LONG).show();
+          a.push(new AuthScreen(false, unavailable));
+          return;
+        }
+        if (unavailable != null) unavailable.run(); // no gateway yet: the manual transfer screen still works
+      }
+    });
+  }
+
+  /** Ask the store whether the account owns the app yet; keeps asking for about three minutes. */
+  static void waitForOwned(final MainActivity a, final String slug, final int tries, final Runnable done) {
+    if (tries <= 0) return;
+    Net.async(() -> { try { return Acct.purchaseInfo(slug); } catch (Acct.Err e) { throw new RuntimeException(e.code); } }, new Net.Cb<Acct.Purchase>() {
+      public void ok(Acct.Purchase p) {
+        if (p != null && p.owned) { if (done != null) done.run(); return; }
+        Net.main.postDelayed(() -> waitForOwned(a, slug, tries - 1, done), 3000);
+      }
+      public void fail(String e) { Net.main.postDelayed(() -> waitForOwned(a, slug, tries - 1, done), 4000); }
+    });
+  }
+
   static boolean onDetail(MainActivity a, String slug) {
     if (a.stack.isEmpty()) return false;
     Screen s = a.stack.get(a.stack.size() - 1);

@@ -241,6 +241,7 @@ final class Acct {
     if (pr != null) { p.amount = pr.optDouble("amount", 0); p.currency = pr.optString("currency", ""); }
     p.loggedIn = r.optBoolean("logged_in", false);
     p.owned = r.optBoolean("owned", false);
+    if (!p.slug.isEmpty()) { if (p.owned) ownedSlugs.add(p.slug); else ownedSlugs.remove(p.slug); }
     p.request = req(r.optJSONObject("request"));
     p.instructions = r.isNull("instructions") ? "" : r.optString("instructions", "").trim();
     JSONArray m = r.optJSONArray("methods");
@@ -249,6 +250,43 @@ final class Acct {
       Method d = new Method(); d.id = o.optString("id", ""); d.label = o.optString("label", d.id); d.account = o.optString("account", ""); d.holder = o.optString("holder", "");
       p.methods.add(d);
     }
+    return p;
+  }
+
+  // ---------- gateway payment ----------
+  /** Where the store sends this account to pay for an app at its current price. */
+  static final class PayLink { String url = "", token = "", currency = ""; double amount; }
+
+  /** Apps this account owns, as the store has confirmed them. A download never starts for a paid app outside this. */
+  static final java.util.Set<String> ownedSlugs = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+  static boolean owned(String slug) { return slug != null && !slug.isEmpty() && ownedSlugs.contains(slug); }
+
+  /** A payment page may live on the gateway's own host, so this is any https page, not only our own. */
+  static boolean gatewayUrl(String u) {
+    try {
+      java.net.URI x = new java.net.URI(u);
+      return "https".equalsIgnoreCase(x.getScheme()) && x.getHost() != null && x.getHost().contains(".");
+    } catch (Exception e) { return false; }
+  }
+
+  /**
+   * Ask the store for a payment page for this app. It answers with the page to open; nothing is granted
+   * until the gateway confirms and the store marks the account as owning the app.
+   */
+  static PayLink payStart(String slug) throws Err {
+    int[] code = {0};
+    String body = getStatus(api("pay_start&slug=" + Api.q(slug)), code);
+    if (code[0] == 404) throw new Err("unavailable"); // the store has no gateway action yet
+    if (code[0] == 401) throw new Err("login_required");
+    if (code[0] >= 500) throw new Err("server");
+    JSONObject r = obj(body);
+    if (r.has("error")) throw new Err(r.optString("error", "server"));
+    PayLink p = new PayLink();
+    p.url = r.optString("url", "").trim();
+    p.token = r.optString("token", "");
+    p.currency = r.optString("currency", "");
+    p.amount = r.optDouble("amount", 0);
+    if (!gatewayUrl(p.url)) throw new Err("unavailable");
     return p;
   }
 
@@ -282,7 +320,7 @@ final class Acct {
     JSONObject r = obj(body);
     List<String[]> out = new ArrayList<>();
     JSONArray a = r.optJSONArray("entitlements");
-    if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) out.add(new String[]{o.optString("slug", ""), o.optString("name", ""), Net.abs(o.optString("icon_url", "")), o.optString("granted_at", "")}); }
+    if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) { String sl = o.optString("slug", ""); if (!sl.isEmpty()) ownedSlugs.add(sl); out.add(new String[]{sl, o.optString("name", ""), Net.abs(o.optString("icon_url", "")), o.optString("granted_at", "")}); } }
     return out;
   }
 
