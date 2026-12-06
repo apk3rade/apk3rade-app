@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
     boolean ytBarsHidden;      // the bars are slid off because he scrolled down
     boolean inPip;             // picture in picture takes the chrome off screen; the page decides what comes back
     int ytVersion = 1;         // 1 = the app window (no browser bar over YouTube), 0 = YouTube inside the browser
+    boolean ytOnPage;          // the current tab is on YouTube
     ImageView ytHandle;        // the app version's only chrome: a dot at the edge for the menu and the way out
     boolean ytStripOn;         // the speed/download strip is off until he asks for it from the menu
     long sleepAt;              // ms, 0 when no timer
@@ -818,6 +819,15 @@ public class MainActivity extends Activity {
         // the app version draws nothing of ours over YouTube: no top bar, no bottom bar, no strip. Its own
         // header and its own bottom nav are the whole screen, the way the app on the phone looks.
         boolean app = on && ytVersion == 1;
+        ytOnPage = on;
+        if (cur != null && !cur.dead) {
+            // the app has no scrollbar and no stretch glow at the page edge; the web view's are a tell
+            cur.wv.setOverScrollMode(app ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            cur.wv.setVerticalScrollBarEnabled(!app);
+            cur.wv.setHorizontalScrollBarEnabled(!app);
+        }
+        if (app) progress.setVisibility(View.INVISIBLE);
+        applySystemBars();
         ytNav.setVisibility(on && !shorts && !app ? View.VISIBLE : View.GONE);
         if (ytNavLine != null) ytNavLine.setVisibility(on && !shorts && !app ? View.VISIBLE : View.GONE);
         if (!on && ytBarsHidden) { ytBarsHidden = false; animateBar(ytTop, 0); animateBar(ytBar, 0); animateBar(ytNav, 0); if (ytNavLine != null) animateBar(ytNavLine, 0); }
@@ -857,14 +867,14 @@ public class MainActivity extends Activity {
      */
     final Runnable ytThemePoll = new Runnable() {
         @Override public void run() {
-            if (cur == null || cur.dead || ytTop == null || ytTop.getVisibility() != View.VISIBLE) { ytThemePolling = false; return; }
+            if (cur == null || cur.dead || !ytOnPage) { ytThemePolling = false; return; }
             try {
                 cur.wv.evaluateJavascript(ContentFilter.YT_BG_JS, v -> {
                     if (v == null) return;
                     String r = v.replace("\"", "").trim();
                     if (r.isEmpty()) return;
                     int d = r.equals("1") ? 1 : 0;
-                    if (d != ytPageDark) { ytPageDark = d; YtSkin.pageDark = d; skinYtBars(); }
+                    if (d != ytPageDark) { ytPageDark = d; YtSkin.pageDark = d; skinYtBars(); if (cur != null && !cur.dead) cur.wv.setBackgroundColor(YtSkin.bg()); applySystemBars(); }
                 });
             } catch (Throwable ignored) {}
             ui.postDelayed(this, 2000);
@@ -949,10 +959,10 @@ public class MainActivity extends Activity {
     void applySystemBars() {
         Window w = getWindow();
         // on YouTube the system bars are YouTube's surface too, so nothing frames the page in another colour
-        boolean yt = ytTop != null && ytTop.getVisibility() == View.VISIBLE;
+        boolean yt = ytOnPage || (ytTop != null && ytTop.getVisibility() == View.VISIBLE);
         w.setStatusBarColor(yt ? YtSkin.bg() : (Ds.heroBar() ? Ds.primary() : Ds.bg()));
         w.setNavigationBarColor(yt ? YtSkin.bg() : Ds.bg());
-        int f = (Ds.night() || Ds.heroBar()) ? 0 : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
+        int f = yt ? (YtSkin.dark() ? 0 : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0))) : (Ds.night() || Ds.heroBar()) ? 0 : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
         w.getDecorView().setSystemUiVisibility(f);
     }
 
@@ -1518,7 +1528,7 @@ public class MainActivity extends Activity {
             }
         });
         w.setWebChromeClient(new WebChromeClient() {
-            @Override public void onProgressChanged(WebView v, int p) { if (t == cur) { progress.setProgress(p); progress.setVisibility(p >= 100 ? View.INVISIBLE : View.VISIBLE); } }
+            @Override public void onProgressChanged(WebView v, int p) { if (t == cur) { progress.setProgress(p); progress.setVisibility(p >= 100 || (ytOnPage && ytVersion == 1) ? View.INVISIBLE : View.VISIBLE); } }
             @Override public void onReceivedTitle(WebView v, String ti) { t.title = ti; }
             @Override public void onReceivedIcon(WebView v, android.graphics.Bitmap ic) { if (!t.incognito && ic != null && v.getUrl() != null) Fav.put(MainActivity.this, v.getUrl(), ic); }
             @Override public void onShowCustomView(View view, CustomViewCallback cb) { enterFullscreen(view, cb); }
@@ -1550,7 +1560,7 @@ public class MainActivity extends Activity {
     void setLoading(boolean on) {
         loading = on;
         reloadBtn.setImageDrawable(Ds.icon(this, on ? R.drawable.ic_close : R.drawable.ic_refresh, Ds.muted()));
-        if (on) progress.setVisibility(View.VISIBLE);
+        if (on && !(ytOnPage && ytVersion == 1)) progress.setVisibility(View.VISIBLE);
     }
 
     /**

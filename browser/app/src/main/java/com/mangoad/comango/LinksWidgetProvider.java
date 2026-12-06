@@ -41,8 +41,8 @@ public class LinksWidgetProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_links);
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         v.setInt(R.id.wl_root, "setBackgroundResource", night ? R.drawable.widget_bg_night : R.drawable.widget_bg);
-        v.setTextColor(R.id.wl_title, night ? 0xFFE6ECF4 : 0xFFFFFFFF);
-        for (int id : ROW_IDS) v.setTextColor(id, night ? 0xFFDCE6F2 : 0xFFFFFFFF);
+        v.setTextColor(R.id.wl_title, night ? 0xFF8AA6C8 : 0xFF34597F);
+        for (int id : ROW_IDS) { v.setTextColor(id, night ? 0xFFE6ECF4 : 0xFF1B2B40); v.setInt(id, "setBackgroundResource", night ? R.drawable.widget_row_night : R.drawable.widget_row); }
         List<String[]> l = links(c);
         if (l.isEmpty()) {
             // an empty list still says what to do, in the first row, instead of showing four blanks

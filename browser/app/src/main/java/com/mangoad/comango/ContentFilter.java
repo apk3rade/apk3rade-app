@@ -238,7 +238,7 @@ final class ContentFilter {
             // our two bars stand over the page now, so the page keeps their height as its own padding:
             // at rest nothing is hidden behind them, and on a scroll the padding goes up with the page
             // Shorts is full screen: there is no bottom bar on it, so it keeps no room for one
-            + "+(APP?'':'ytm-app{padding-top:48px!important;padding-bottom:'+(location.pathname.indexOf('/shorts/')===0?'0px':'56px')+'!important}')"
+            + "+(APP?'*{-webkit-tap-highlight-color:transparent!important}html,body{-webkit-touch-callout:none}ytm-app :not(input):not(textarea){-webkit-user-select:none;user-select:none}':'')+(APP?'':'ytm-app{padding-top:48px!important;padding-bottom:'+(location.pathname.indexOf('/shorts/')===0?'0px':'56px')+'!important}')"
             // the page lays out wider than the screen in places (the tab row measured 424px in a
             // 412px viewport), which is what makes a WebView shrink the whole page to fit: clamp it
             + "+'html,body{overflow-x:hidden!important;max-width:100%!important}'"

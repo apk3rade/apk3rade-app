@@ -36,10 +36,11 @@ public class WidgetProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_download);
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         v.setInt(R.id.w_root, "setBackgroundResource", night ? R.drawable.widget_bg_night : R.drawable.widget_bg);
-        int fg = night ? 0xFFE6ECF4 : 0xFFFFFFFF;
+        int fg = night ? 0xFFE6ECF4 : 0xFF1B2B40;
+        v.setInt(R.id.w_icon, "setBackgroundResource", night ? R.drawable.widget_chip_night : R.drawable.widget_chip);
         v.setTextColor(R.id.w_title, fg);
-        v.setTextColor(R.id.w_sub, night ? 0xFFB9C4D2 : 0xE6FFFFFF);
-        v.setInt(R.id.w_icon, "setColorFilter", night ? 0xFF8AA6C8 : 0xFFFFFFFF);
+        v.setTextColor(R.id.w_sub, night ? 0xFFB9C4D2 : 0xFF5B6B80);
+        v.setInt(R.id.w_icon, "setColorFilter", night ? 0xFFD6E4F7 : 0xFFFFFFFF);
         v.setOnClickPendingIntent(R.id.w_root, open(c));
         return v;
     }

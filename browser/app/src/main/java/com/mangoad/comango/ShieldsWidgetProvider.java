@@ -41,8 +41,10 @@ public class ShieldsWidgetProvider extends AppWidgetProvider {
         int n = thisMonth(c);
         v.setInt(R.id.wh_root, "setBackgroundResource", night ? R.drawable.widget_bg_night : R.drawable.widget_bg);
         v.setTextViewText(R.id.wh_num, String.format(Locale.US, "%,d", n));
-        v.setTextColor(R.id.wh_num, night ? 0xFFE6ECF4 : 0xFFFFFFFF);
-        v.setTextColor(R.id.wh_sub, night ? 0xFFB9C4D2 : 0xE6FFFFFF);
+        v.setTextColor(R.id.wh_num, night ? 0xFFE6ECF4 : 0xFF34597F);
+        v.setInt(R.id.wh_icon, "setBackgroundResource", night ? R.drawable.widget_chip_night : R.drawable.widget_chip);
+        v.setInt(R.id.wh_icon, "setColorFilter", night ? 0xFFD6E4F7 : 0xFFFFFFFF);
+        v.setTextColor(R.id.wh_sub, night ? 0xFFB9C4D2 : 0xFF5B6B80);
         v.setTextViewText(R.id.wh_sub, n == 0 ? c.getString(R.string.widget_shields_zero) : c.getString(R.string.widget_shields_sub));
         v.setOnClickPendingIntent(R.id.wh_root, open(c));
         return v;

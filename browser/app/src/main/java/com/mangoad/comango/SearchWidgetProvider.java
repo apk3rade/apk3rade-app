@@ -31,8 +31,10 @@ public class SearchWidgetProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_search);
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         v.setInt(R.id.ws_root, "setBackgroundResource", night ? R.drawable.widget_bg_night : R.drawable.widget_bg);
-        v.setTextColor(R.id.ws_hint, night ? 0xFFB9C4D2 : 0xE6FFFFFF);
-        v.setInt(R.id.ws_icon, "setColorFilter", night ? 0xFF8AA6C8 : 0xFFFFFFFF);
+        v.setTextColor(R.id.ws_hint, night ? 0xFFB9C4D2 : 0xFF5B6B80);
+        v.setInt(R.id.ws_icon, "setBackgroundResource", night ? R.drawable.widget_chip_night : R.drawable.widget_chip);
+        v.setInt(R.id.ws_logo, "setColorFilter", night ? 0xFF8AA6C8 : 0xFF34597F);
+        v.setInt(R.id.ws_icon, "setColorFilter", night ? 0xFFD6E4F7 : 0xFFFFFFFF);
         v.setOnClickPendingIntent(R.id.ws_root, open(c));
         return v;
     }
