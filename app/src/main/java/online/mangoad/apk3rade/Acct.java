@@ -166,20 +166,26 @@ final class Acct {
   // ---------- download ----------
   /** Raw GET that keeps the HTTP status, so a member-only app can say exactly what it needs. */
   static String getStatus(String url, int[] codeOut) throws Err {
-    try {
-      Net.awaitReady();
-      HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-      c.setConnectTimeout(12000); c.setReadTimeout(20000);
-      c.setRequestProperty("User-Agent", Net.ua());
-      c.setRequestProperty("Cookie", Net.cookie());
-      c.setRequestProperty("Accept-Language", "ar");
-      c.setRequestProperty("X-Requested-With", "apk3rade-app");
-      int code = c.getResponseCode(); codeOut[0] = code;
-      InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-      ByteArrayOutputStream o = new ByteArrayOutputStream();
-      if (in != null) try (InputStream i = in) { byte[] buf = new byte[8192]; int n; while ((n = i.read(buf)) > 0) o.write(buf, 0, n); }
-      return new String(o.toByteArray(), "UTF-8");
-    } catch (Exception e) { throw new Err("network"); }
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        Net.awaitReady();
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(12000); c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent", Net.ua());
+        c.setRequestProperty("Cookie", Net.cookie());
+        c.setRequestProperty("Accept-Language", "ar");
+        c.setRequestProperty("X-Requested-With", "apk3rade-app");
+        int code = c.getResponseCode(); codeOut[0] = code;
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        if (in != null) try (InputStream i = in) { byte[] buf = new byte[8192]; int n; while ((n = i.read(buf)) > 0) o.write(buf, 0, n); }
+        byte[] raw = o.toByteArray();
+        // a challenge page served with 200 is not an answer: warm the WebView again and ask once more
+        if (code < 400 && !Net.json(raw) && attempt == 0) { Net.warmSafe(); try { Thread.sleep(400); } catch (InterruptedException e) { } continue; }
+        return new String(raw, "UTF-8");
+      } catch (Exception e) { throw new Err("network"); }
+    }
+    throw new Err("network");
   }
 
   static Dl dl(String slug) throws Err {

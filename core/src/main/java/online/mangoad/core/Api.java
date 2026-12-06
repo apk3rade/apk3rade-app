@@ -13,9 +13,26 @@ public final class Api {
 
   public static String uList(int page, String cat, String sort) { return BASE + "list&page=" + page + "&sort=" + sort + (cat.isEmpty() ? "" : "&cat=" + q(cat)); }
   public static String uSearch(String t) { return BASE + "search&q=" + q(t.length() > 60 ? t.substring(0, 60) : t); }
-  public static String uApp(String slug) { return BASE + "app&slug=" + q(slug); }
+  public static String uApp(String slug) { return uApp(slug, 0, ""); }
+  /** App detail plus what is installed, so the server can serve the patch pair that matches this phone. */
+  public static String uApp(String slug, int vc, String sha) {
+    String u = BASE + "app&slug=" + q(slug);
+    if (vc > 0) u += "&installed_vc=" + vc;
+    if (sha != null && !sha.isEmpty()) u += "&installed_sha256=" + q(sha);
+    return u;
+  }
   public static String uCats() { return BASE + "categories"; }
-  public static String uUpdates(Collection<String> pk) { return BASE + "updates&packages=" + q(android.text.TextUtils.join(",", pk)); }
+  public static String uUpdates(Collection<String> pk) { return uUpdates(pk, "", ""); }
+  /**
+   * Update check. installed_vc and installed_sha256 are comma aligned with packages, so the nth
+   * value belongs to the nth package; an empty slot means "not installed here" or "not known yet".
+   */
+  public static String uUpdates(Collection<String> pk, String vcs, String shas) {
+    String u = BASE + "updates&packages=" + q(android.text.TextUtils.join(",", pk));
+    if (vcs != null && !vcs.isEmpty()) u += "&installed_vc=" + q(vcs);
+    if (shas != null && !shas.isEmpty()) u += "&installed_sha256=" + q(shas);
+    return u;
+  }
   public static String uFeed(String since) { return BASE + "feed&since=" + q(since); }
   /** Counts one download on the store (keeps the app's download counter true for direct downloads). */
   public static String uDownload(String slug) { return BASE + "download&slug=" + q(slug); }
@@ -32,9 +49,15 @@ public final class Api {
     if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); m.put(o.optString("package"), o.optString("latest_version")); }
     return m;
   }
-  // blocking helpers for background jobs
-  public static Map<String, String> updates(Collection<String> pk) throws Exception { return pk.isEmpty() ? new HashMap<>() : versions(MOCK ? mock(uUpdates(pk)) : Net.getString(uUpdates(pk))); }
-  public static List<AppItem> feed(String since) throws Exception { return apps(MOCK ? mock(uFeed(since)) : Net.getString(uFeed(since))); }
+  // blocking helpers for background jobs: a blocked host is "no update info", never an exception
+  public static Map<String, String> updates(Collection<String> pk) { return updates(pk, "", ""); }
+  public static Map<String, String> updates(Collection<String> pk, String vcs, String shas) {
+    if (pk.isEmpty()) return new HashMap<>();
+    try { return versions(MOCK ? mock(uUpdates(pk)) : Net.getString(uUpdates(pk, vcs, shas))); } catch (Exception e) { return new HashMap<>(); }
+  }
+  public static List<AppItem> feed(String since) {
+    try { return apps(MOCK ? mock(uFeed(since)) : Net.getString(uFeed(since))); } catch (Exception e) { return new ArrayList<>(); }
+  }
 
   // ---- mock responses, same JSON shape as the real endpoints, so parsing is exercised ----
   public static String mock(String url) throws Exception {

@@ -60,6 +60,7 @@ public class InstalledBaseTest {
     PackageInfo pi = new PackageInfo();
     pi.packageName = PKG;
     pi.versionName = "0.6.0";
+    pi.versionCode = 60;
     pi.applicationInfo = ai;
     shadowOf(c.getPackageManager()).installPackage(pi);
 
@@ -67,6 +68,11 @@ public class InstalledBaseTest {
     assertNotNull("sourceDir must be readable as the base", found);
     assertEquals(base.getAbsolutePath(), found.getAbsolutePath());
     assertEquals("the installed APK must hash to the published sha of 0.6.0", SHA_060, Delta.installedSha(c, PKG));
+    assertEquals(60, Delta.installedVc(c, PKG));
+    // what goes on the wire: one slot per package, in the same order, empty where nothing is installed
+    java.util.List<String> pk = java.util.Arrays.asList(PKG, "com.not.installed");
+    assertEquals("60,", Delta.installedVcCsv(c, pk));
+    assertEquals(SHA_060 + ",", Delta.installedShaCsv(c, pk));
 
     File used = Delta.base(c, SHA_060, PKG);
     assertNotNull("the patch base must be the installed APK", used);

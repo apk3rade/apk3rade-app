@@ -35,9 +35,9 @@ final class DownloadsScreen extends Screen {
   @Override void onShow() { shown = true; Dl.listeners.add(lis); refresh(); checkUpdates(); }
   @Override void onHide() { shown = false; Dl.listeners.remove(lis); }
   void checkUpdates() {
-    Set<String> pk = new HashSet<>(); synchronized (Dl.class) { for (Dl.Rec r : Dl.recs) if (!r.pkg.isEmpty()) pk.add(r.pkg); }
+    List<String> pk = new ArrayList<>(); synchronized (Dl.class) { for (Dl.Rec r : Dl.recs) if (!r.pkg.isEmpty() && !pk.contains(r.pkg)) pk.add(r.pkg); }
     if (pk.isEmpty()) return;
-    Net.async(() -> Api.updates(pk), new Net.Cb<Map<String, String>>() {
+    Net.async(() -> Api.updates(pk, Delta.installedVcCsv(a, pk), Delta.installedShaCsv(a, pk)), new Net.Cb<Map<String, String>>() {
       public void ok(Map<String, String> m) { android.content.SharedPreferences.Editor e = T.p(a).edit(); for (Map.Entry<String, String> x : m.entrySet()) e.putString("latest_" + x.getKey(), x.getValue()); e.apply(); }
       public void fail(String e) { }
     });

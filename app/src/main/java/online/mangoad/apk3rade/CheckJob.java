@@ -24,8 +24,10 @@ public class CheckJob extends JobService {
     Context c = getApplicationContext(); Net.init(c);
     new Thread(() -> {
       try {
-        Dl.load(c); List<Dl.Rec> recs; synchronized (Dl.class) { recs = new ArrayList<>(Dl.recs); } Set<String> pk = new HashSet<>(); for (Dl.Rec r : recs) if (!r.pkg.isEmpty()) pk.add(r.pkg);
-        Map<String, String> up = Api.updates(pk);
+        Dl.load(c); List<Dl.Rec> recs; synchronized (Dl.class) { recs = new ArrayList<>(Dl.recs); }
+        // tell the store what is installed, per package, so it can pick the patch pair that matches this phone
+        List<String> pk = new ArrayList<>(); for (Dl.Rec r : recs) if (!r.pkg.isEmpty() && !pk.contains(r.pkg)) pk.add(r.pkg);
+        Map<String, String> up = Api.updates(pk, Delta.installedVcCsv(c, pk), Delta.installedShaCsv(c, pk));
         for (Dl.Rec r : recs) {
           String v = up.get(r.pkg); if (v == null) continue;
           T.p(c).edit().putString("latest_" + r.pkg, v).apply();
@@ -59,7 +61,9 @@ public class CheckJob extends JobService {
   static void autoUpdate(Context c, Dl.Rec old) {
     try {
       if (old.slug.isEmpty() || old.pkg.isEmpty() || Api.MOCK) return;
-      AppItem it = Api.app(Net.getString(Api.uApp(old.slug)));
+      // this runs on the job thread: hashing the installed APK here is safe, and the server needs the
+      // sha to hand back the pair whose from_ is exactly what this phone has
+      AppItem it = Api.app(Net.getString(Api.uApp(old.slug, Delta.installedVc(c, old.pkg), Delta.installedSha(c, old.pkg))));
       if (it == null || it.slug.isEmpty() || !Dl.newer(it.version, old.ver)) return;
       synchronized (Dl.class) {
         for (Dl.Rec r : Dl.recs) {

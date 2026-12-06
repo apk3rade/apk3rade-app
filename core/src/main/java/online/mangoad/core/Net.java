@@ -43,7 +43,8 @@ public final class Net {
       warm.setWebViewClient(new WebViewClient() {
         @Override public void onPageFinished(WebView v, String url) {
           String ck = android.webkit.CookieManager.getInstance().getCookie(HOME);
-          if (ck != null && ck.contains("__test")) { ready = true; latch.countDown(); }
+          // any cookie for the site means the challenge script ran; a renamed cookie must not leave us blind
+          if (ck != null && !ck.isEmpty()) { ready = true; latch.countDown(); }
         }
       });
     }
@@ -55,6 +56,15 @@ public final class Net {
   public static boolean challenge(byte[] b) {
     String s = new String(b, 0, Math.min(b.length, 400));
     return s.startsWith("<html><body><script") && s.contains("aes.js");
+  }
+  /** The store's JSON API: anything that is not JSON from these URLs is a challenge page, never data. */
+  public static boolean api(String url) { return url != null && url.contains("app-api.php"); }
+  /** True when the body starts with an object or array, past a BOM and whitespace. */
+  public static boolean json(byte[] b) {
+    int i = 0;
+    if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) i = 3;
+    while (i < b.length && (b[i] == ' ' || b[i] == '\n' || b[i] == '\r' || b[i] == '\t')) i++;
+    return i < b.length && (b[i] == '{' || b[i] == '[');
   }
   public static void awaitReady() { if (!ready) { try { latch.await(15, TimeUnit.SECONDS); } catch (InterruptedException e) { } } }
   public static volatile boolean offline; // tests only
@@ -71,7 +81,11 @@ public final class Net {
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) o.write(buf, 0, n); }
       byte[] b = o.toByteArray();
-      if (challenge(b)) { if (attempt == 0) { main.post(Net::warmSafe); try { Thread.sleep(300); } catch (InterruptedException e) { } continue; } throw new IOException("blocked by host challenge"); }
+      // a challenge page served with 200 is not an answer: warm the WebView again and retry once
+      if (challenge(b) || (api(url) && !json(b))) {
+        if (attempt == 0) { main.post(Net::warmSafe); try { Thread.sleep(400); } catch (InterruptedException e) { } continue; }
+        throw new IOException("blocked by host challenge");
+      }
       return b;
     }
     throw new IOException("failed");
@@ -104,10 +118,12 @@ public final class Net {
     pool.execute(() -> {
       File f = new File(apiDir, hash(url)); boolean had = false;
       byte[] old = f.exists() ? readFile(f) : null;
+      if (old != null && api(url) && !json(old)) { f.delete(); old = null; } // a challenge page cached by an older build
       if (old != null) { had = true; String s = new String(old, java.nio.charset.StandardCharsets.UTF_8); main.post(() -> { try { cb.data(s, true); } catch (Throwable t) { android.util.Log.w("EBEK", "cb", t); } }); }
       final boolean h = had;
       try {
         String s = Api.MOCK ? Api.mock(url) : getString(url);
+        if (api(url) && !json(s.getBytes("UTF-8"))) throw new IOException("blocked by host challenge");
         writeFile(f, s.getBytes("UTF-8"));
         if (old == null || !s.equals(new String(old, java.nio.charset.StandardCharsets.UTF_8))) main.post(() -> { try { cb.data(s, false); } catch (Throwable t) { android.util.Log.w("EBEK", "cb", t); } });
       } catch (Throwable e) { String m = String.valueOf(e.getMessage()); main.post(() -> { try { cb.fail(m, h); } catch (Throwable t) { android.util.Log.w("EBEK", "cb", t); } }); }

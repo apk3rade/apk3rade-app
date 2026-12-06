@@ -19,9 +19,20 @@ final class DetailScreen extends Screen {
     fetch(); return root;
   }
   void loading() { root.removeAllViews(); LinearLayout l = U.col(a); l.addView(U.appBar(a, "", () -> a.pop(), 0, null)); ProgressBar pb = new ProgressBar(a); pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(T.primary)); FrameLayout f = new FrameLayout(a); f.addView(pb, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); l.addView(f, new LinearLayout.LayoutParams(-1, 0, 1)); root.addView(l); }
+  boolean askedInstalled; // the last request carried this phone's installed version
   void fetch() {
-    Net.swr(Api.uApp(slug), new Net.Swr() {
-      public void data(String j, boolean cached) { try { item = Api.app(j); title = item.name; render(); } catch (Exception e) { if (item == null) showErr(); } }
+    String pkg = item == null ? "" : item.pkg;
+    int vc = Delta.installedVc(a, pkg);
+    String sha = Delta.installedShaCached(a, pkg);
+    if (vc > 0) askedInstalled = true;
+    Net.swr(Api.uApp(slug, vc, sha == null ? "" : sha), new Net.Swr() {
+      public void data(String j, boolean cached) {
+        try {
+          item = Api.app(j); title = item.name; render();
+          // a deep link does not know the package before the first answer: ask once more now that it does
+          if (!askedInstalled && !item.pkg.isEmpty() && Delta.installedVc(a, item.pkg) > 0) { askedInstalled = true; Delta.prime(a, item.pkg, DetailScreen.this::fetch); }
+        } catch (Exception e) { if (item == null) showErr(); }
+      }
       public void fail(String e, boolean had) { if (item == null) showErr(); }
     });
   }

@@ -47,6 +47,40 @@ final class Delta {
     return d;
   }
 
+  /** versionCode of the installed app, 0 when it is not installed. Cheap: reads the package record only. */
+  static int installedVc(Context c, String pkg) {
+    if (pkg == null || pkg.isEmpty()) return 0;
+    try { return (int) c.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode(); } catch (Throwable t) { return 0; }
+  }
+
+  /** The cached sha of the installed APK, null until it has been hashed once. Never blocks. */
+  static String installedShaCached(Context c, String pkg) {
+    File f = installedApk(c, pkg);
+    return f == null ? null : cachedSha(c, pkg, f);
+  }
+
+  /** versionCodes for a package list, comma aligned with it; empty slots where nothing is installed. */
+  static String installedVcCsv(Context c, java.util.List<String> pk) {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < pk.size(); i++) {
+      if (i > 0) b.append(',');
+      int vc = installedVc(c, pk.get(i));
+      if (vc > 0) b.append(vc);
+    }
+    return b.toString();
+  }
+
+  /** Cached installed shas for a package list, comma aligned with it; empty slots where unknown. */
+  static String installedShaCsv(Context c, java.util.List<String> pk) {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < pk.size(); i++) {
+      if (i > 0) b.append(',');
+      String sha = installedShaCached(c, pk.get(i));
+      if (sha != null) b.append(sha);
+    }
+    return b.toString();
+  }
+
   /** The APK the system actually has installed for this package, or null when it cannot be read. */
   static File installedApk(Context c, String pkg) {
     if (pkg == null || pkg.isEmpty()) return null;
