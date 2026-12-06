@@ -55,6 +55,7 @@ final class DetailScreen extends Screen {
     fact(facts, "الحجم", Fmt.size(it)); fact(facts, "الإصدار", it.version); fact(facts, "يعمل على", Fmt.minAndroid(it.minAndroid)); fact(facts, "آخر تحديث", Fmt.date(it.updated));
     LinearLayout fw = U.col(c); View t1 = new View(c); t1.setBackgroundColor(T.line); fw.addView(t1, U.lp(-1, 1)); facts.setPadding(0, T.dp(c, 12), 0, T.dp(c, 12)); fw.addView(facts); View b1 = new View(c); b1.setBackgroundColor(T.line); fw.addView(b1, U.lp(-1, 1));
     LinearLayout.LayoutParams fp = side(20); col.addView(fw, fp);
+    if (Act.installed(a, it.pkg) != null) col.addView(autoCard(c), side(12));
     if (item.premium || Store.premiumOnly(item.slug)) { if (!pAsked) { pAsked = true; loadPurchase(); } }
     if (pi != null && pi.owned) col.addView(ownedCard(c), side(16));
     else if (mem) col.addView(premiumCard(c), side(16));
@@ -145,7 +146,7 @@ final class DetailScreen extends Screen {
       case Act.INSTALL: btn.set("تثبيت", 0, false, 1); break;
       case Act.OPEN: btn.set("فتح", 0, false, 1); break;
       case Act.RESUME: btn.set("استئناف التنزيل", R.drawable.ic_download, false, 1); break;
-      case Act.UPDATE: btn.set("تحديث" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1); break;
+      case Act.UPDATE: btn.set(Act.updateLabel(a, item), R.drawable.ic_download, false, 1); break;
       default: btn.set(mem ? "تحميل للأعضاء" : "تحميل" + (sz.isEmpty() ? "" : " · " + sz), R.drawable.ic_download, false, 1);
     }
   }
@@ -156,6 +157,19 @@ final class DetailScreen extends Screen {
       public void ok(Acct.Purchase p) { pi = p; if (item != null) { render(); } }
       public void fail(String e) { }
     });
+  }
+  /** One switch per app: download its updates in the background, then the system asks once to install. */
+  View autoCard(Context c) {
+    LinearLayout row = U.row(c); row.setPadding(T.dp(c, 14), T.dp(c, 12), T.dp(c, 14), T.dp(c, 12));
+    row.setBackground(U.bg(c, T.surface, 14, T.line)); Cards.round(row, 14);
+    LinearLayout m = U.col(c);
+    m.addView(U.tv(c, "تحديث تلقائي", 15.5f, T.text, 600, 22));
+    m.addView(U.tv(c, "ينزل التحديث في الخلفية على الواي فاي، وأنت توافق على التثبيت", 12.5f, T.muted, 400, 18));
+    row.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+    MoreScreen.Sw sw = new MoreScreen.Sw(c, AutoUpdate.on(c, item.pkg));
+    row.setOnClickListener(v -> { sw.on = !sw.on; sw.invalidate(); AutoUpdate.setApp(c, item.pkg, sw.on); });
+    row.addView(sw);
+    return row;
   }
   View ownedCard(Context c) {
     LinearLayout b = U.row(c); b.setGravity(Gravity.CENTER_VERTICAL);

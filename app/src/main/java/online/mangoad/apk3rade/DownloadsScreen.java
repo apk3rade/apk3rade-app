@@ -83,6 +83,8 @@ final class DownloadsScreen extends Screen {
       TextView e = U.tv(c, r.err.isEmpty() ? "تعذر التنزيل" : r.err, 13, T.danger, 400, 18); e.setMaxLines(2); m.addView(e);
     } else {
       String sp = r.speed > 0 ? " · " + Fmt.num(r.speed / 1048576.0) + " ميجا/ث" : "";
+      String psz = Dl.updateSizes(r);
+      if (!psz.isEmpty()) m.addView(U.caption(c, psz));
       String info = r.total > 0 ? Fmt.num(r.done / 1048576.0) + " من " + Dl.mb(r.total) + (paused ? " · متوقف مؤقتاً" : sp) : (r.done > 0 ? Dl.mb(r.done) : "جارٍ التحضير") + (paused ? " · متوقف مؤقتاً" : "");
       m.addView(U.caption(c, info));
       U.Bar bar = new U.Bar(c, T.elevated, T.primary, T.dp(c, 3)); bar.set(r.total > 0 ? r.done / (float) r.total : 0.03f); m.addView(bar, U.lpm(-1, T.dp(c, 6), 8));

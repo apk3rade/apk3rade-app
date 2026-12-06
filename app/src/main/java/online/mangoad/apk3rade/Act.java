@@ -32,11 +32,20 @@ final class Act {
     switch (s) { case UPDATE: return "تحديث"; case RUNNING: return pct > 0 ? "جارٍ التنزيل " + pct + "%" : "جارٍ التنزيل"; case INSTALL: return "تثبيت"; case OPEN: return "فتح"; case RESUME: return "استئناف"; default: return "تحميل"; }
   }
   static int pct(MainActivity a, AppItem it) { Dl.Rec r = Dl.byApp(it.slug, it.version); return r != null && r.total > 0 ? (int) (r.done * 100 / r.total) : 0; }
+  /** "تحديث 1.1 ميجا بدل 95.5 ميجا" when the store offers a patch we can still use, else the full size. */
+  static String updateLabel(MainActivity a, AppItem it) {
+    if (it == null) return "تحديث";
+    Delta.Info d = Delta.info(a, it);
+    if (d != null && Delta.base(a, d.fromSha) != null) return "تحديث " + Delta.sizes(d);
+    String sz = Fmt.size(it);
+    return "تحديث" + (sz.isEmpty() ? "" : " · " + sz);
+  }
   static final java.util.Set<String> preparing = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
   static void click(MainActivity a, AppItem it, Runnable refresh) { click(a, it, refresh, null); }
   static void click(MainActivity a, AppItem it, Runnable refresh, DetailScreen host) {
     try {
       int s = state(a, it); Dl.Rec r = Dl.byApp(it.slug, it.version);
+      Delta.note(a, it);
       if (s == OPEN) { Intent i = a.getPackageManager().getLaunchIntentForPackage(it.pkg); if (i != null) { a.startActivity(i); return; } Toast.makeText(a, "مثبت على جهازك، لكن لا يمكن فتحه من هنا", Toast.LENGTH_SHORT).show(); return; }
       if (s == INSTALL && r != null) { Installer.install(a, r); return; }
       if (s == RUNNING || preparing.contains(it.slug)) return;

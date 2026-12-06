@@ -213,4 +213,55 @@ public class VisualTest {
     }
     android.provider.Settings.Global.putFloat(org.robolectric.RuntimeEnvironment.getApplication().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); MainActivity a = open(2, 0); settle(100); a.buildSplash(); View dd = a.getWindow().getDecorView(); int w = 780, h = 1688; dd.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); dd.layout(0, 0, w, h); Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); dd.draw(new Canvas(b)); try (FileOutputStream f = new FileOutputStream("/tmp/vis/d-splash.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
   }
+
+  /** Comango house ads, FIXTURE only: creatives from /tmp/vis, URLs invented for layout. */
+  @Test public void comango() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    String pkg = org.robolectric.RuntimeEnvironment.getApplication().getPackageName();
+    String adsUrl = Net.HOME + "app-api.php?a=ads&placement=app_banner&app=" + Api.q(pkg);
+    String img = "https://apk3rade.mangoad.online/assets/img/comango-ad-1.png";
+    String full = "https://apk3rade.mangoad.online/assets/img/comango-full-1.png";
+    String ads = "{\"ads\":[{\"id\":9,\"title\":\"كومانجو\",\"image\":\"" + img + "\",\"url\":\"https://apk3rade.mangoad.online/app/com.mangoad.comango\",\"cta\":\"افتح\",\"active\":true}],\"refresh\":300}";
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Net.init(c); Net.offline = true; seed();
+      Net.writeFile(new File(Net.apiDir, Net.hash(adsUrl)), ads.getBytes("UTF-8"));
+      Net.writeFile(new File(Net.imgDir, Net.hash(img)), Net.readFile(new File("/tmp/vis/comango-banner-1.png")));
+      Net.writeFile(new File(Net.imgDir, Net.hash(full)), Net.readFile(new File("/tmp/vis/comango-full-1.png")));
+      T.p(c).edit().putInt("theme", th).apply();
+      MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+      a.insetTop = 56; a.insetBot = 56; a.applyInsets(); a.tab(0);
+      settle(1200); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      Acct.Ad bannerAd = new Acct.Ad(); bannerAd.id = 9; bannerAd.title = "كومانجو"; bannerAd.image = img; bannerAd.url = "https://apk3rade.mangoad.online/app/com.mangoad.comango";
+      AdSlot.fill(a, (android.widget.FrameLayout) ((HomeScreen) a.tabs[0]).banner, bannerAd);
+      settle(900); shot(a, s + "-home-comango");
+      Acct.Ad ad = new Acct.Ad(); ad.id = 9; ad.title = "كومانجو: يوتيوب بدون إعلانات"; ad.image = full; ad.url = "https://apk3rade.mangoad.online/app/com.mangoad.comango"; ad.seconds = 5; ad.every = 10;
+      Interstitial.show(a, ad); settle(1300); shot(a, s + "-inter-comango-open", 780, 1688);
+      ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS); shot(a, s + "-inter-comango-close", 780, 1688);
+    }
+  }
+  static android.widget.ScrollView find(android.view.View v) {
+    if (v instanceof android.widget.ScrollView) return (android.widget.ScrollView) v;
+    if (v instanceof android.view.ViewGroup) {
+      android.view.ViewGroup g = (android.view.ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) { android.widget.ScrollView r = find(g.getChildAt(i)); if (r != null) return r; }
+    }
+    return null;
+  }
+  /** Advertisers screen, both themes. No network in this harness, so the app list is empty by design. */
+  @Test public void advertise() throws Exception {
+    assumeTrue("true".equals(System.getProperty("vis")) || new File("/tmp/vis/RUN").exists());
+    for (int th = 2; th >= 1; th--) {
+      String s = th == 2 ? "d" : "l";
+      MainActivity a = open(th, 3);
+      settle(600); a.splash.setAlpha(0); a.shell.removeView(a.splash);
+      a.tab(3); settle(400); shot(a, s + "-more");
+      a.push(new AdvertiseScreen()); settle(700);
+      shot(a, s + "-adv");
+      shot(a, s + "-adv-tall", 780, 5600);
+      android.widget.ScrollView sv = find(a.getWindow().getDecorView());
+      AdvertiseScreen sc = (AdvertiseScreen) a.stack.get(a.stack.size() - 1);
+      sc.done(); settle(300); shot(a, s + "-adv-done"); shot(a, s + "-adv-done-tall", 780, 5600);
+    }
+  }
 }

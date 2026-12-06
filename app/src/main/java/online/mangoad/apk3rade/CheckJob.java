@@ -24,13 +24,14 @@ public class CheckJob extends JobService {
     Context c = getApplicationContext(); Net.init(c);
     new Thread(() -> {
       try {
-        if (!T.p(c).getBoolean("notif", true)) return;
         Dl.load(c); List<Dl.Rec> recs; synchronized (Dl.class) { recs = new ArrayList<>(Dl.recs); } Set<String> pk = new HashSet<>(); for (Dl.Rec r : recs) if (!r.pkg.isEmpty()) pk.add(r.pkg);
         Map<String, String> up = Api.updates(pk);
         for (Dl.Rec r : recs) {
           String v = up.get(r.pkg); if (v == null) continue;
           T.p(c).edit().putString("latest_" + r.pkg, v).apply();
-          if (Dl.newer(v, r.ver) && !v.equals(T.p(c).getString("notified_" + r.pkg, "")) ) {
+          if (!Dl.newer(v, r.ver)) continue;
+          if (AutoUpdate.on(c, r.pkg) && AutoUpdate.networkOk(c)) { autoUpdate(c, r); continue; }
+          if (!v.equals(T.p(c).getString("notified_" + r.pkg, ""))) {
             notify(c, r.pkg.hashCode(), "تحديث متاح: " + r.name, "الإصدار " + v + " متاح الآن على إيبك عربي");
             T.p(c).edit().putString("notified_" + r.pkg, v).apply();
           }
@@ -49,7 +50,38 @@ public class CheckJob extends JobService {
     return true;
   }
   @Override public boolean onStopJob(JobParameters p) { return true; }
+  /**
+   * A marked app with a newer version: resolve its download route and put the update in the queue.
+   * The queue turns it into a patch when one is offered and the old APK is still here; the service
+   * verifies the result and then PackageInstaller asks the user once. No URL, no download: the plain
+   * update notification above stays instead.
+   */
+  static void autoUpdate(Context c, Dl.Rec old) {
+    try {
+      if (old.slug.isEmpty() || old.pkg.isEmpty() || Api.MOCK) return;
+      AppItem it = Api.app(Net.getString(Api.uApp(old.slug)));
+      if (it == null || it.slug.isEmpty() || !Dl.newer(it.version, old.ver)) return;
+      synchronized (Dl.class) {
+        for (Dl.Rec r : Dl.recs) {
+          if (!r.pkg.equals(it.pkg)) continue;
+          if (r.state == Dl.QUEUED || r.state == Dl.RUNNING) return;
+          // the new version is already here and verified: just ask the system to install it
+          if (r.state == Dl.DONE && r.ver.equals(it.version) && Dl.file(c, r).exists()) { r.auto = true; Dl.persist(c); AutoUpdate.commit(c, r); return; }
+        }
+      }
+      String url = "";
+      if (Act.direct(it)) url = Net.abs(it.apk);
+      else {
+        try { Acct.Dl d = Acct.dl(it.slug); if (d != null && !d.member && !d.url.isEmpty()) url = Net.abs(d.url); } catch (Throwable t) { }
+      }
+      if (url.isEmpty() || !Dl.trusted(url)) return;
+      Dl.enqueueUpdate(c, it, url, true);
+    } catch (Throwable t) {
+      android.util.Log.w("EBEK", "auto update failed", t);
+    }
+  }
   static void notify(Context c, int id, String title, String text) {
+    if (!T.p(c).getBoolean("notif", true)) return; // the switch silences the update notices, not the auto-update work
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
     if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
     nm.createNotificationChannel(new NotificationChannel("store", "المتجر", NotificationManager.IMPORTANCE_DEFAULT));

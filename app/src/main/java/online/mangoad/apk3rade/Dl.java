@@ -13,7 +13,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** Own download queue: pause/resume (HTTP Range), 2 at a time, app-scoped storage, no storage permission. */
 final class Dl {
   static final int QUEUED = 0, RUNNING = 1, PAUSED = 2, DONE = 3, FAILED = 4;
-  static class Rec { long id; String name = "", pkg = "", ver = "", slug = "", icon = "", url = "", err = "", sha = ""; int state; long done, total; volatile boolean stop; volatile double speed; long lastB; }
+  static class Rec { long id; String name = "", pkg = "", ver = "", slug = "", icon = "", url = "", err = "", sha = ""; int state; long done, total; volatile boolean stop; volatile double speed; long lastB;
+    // update by patch: url is the patch while patchUrl is set, fullUrl is the whole APK to fall back to
+    String patchUrl = "", patchSha = "", patchFromSha = "", fullUrl = ""; long patchSize, fullSize; boolean auto; }
   static final List<Rec> recs = new ArrayList<>();
   static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
   static boolean loaded;
@@ -25,6 +27,8 @@ final class Dl {
       for (int i = 0; i < a.length(); i++) {
         JSONObject o = a.getJSONObject(i); Rec r = new Rec();
         r.id = o.getLong("id"); r.name = o.optString("name"); r.pkg = o.optString("pkg"); r.ver = o.optString("ver"); r.slug = o.optString("slug"); r.icon = o.optString("icon"); r.url = o.optString("url"); r.sha = o.optString("sha");
+        r.patchUrl = o.optString("patchUrl"); r.patchSha = o.optString("patchSha"); r.patchFromSha = o.optString("patchFromSha"); r.fullUrl = o.optString("fullUrl");
+        r.patchSize = o.optLong("patchSize"); r.fullSize = o.optLong("fullSize"); r.auto = o.optBoolean("auto");
         r.state = o.optInt("state"); r.done = o.optLong("done"); r.total = o.optLong("total");
         if (r.state == RUNNING || r.state == QUEUED) r.state = PAUSED; // process died mid-download
         recs.add(r);
@@ -33,8 +37,20 @@ final class Dl {
   }
   static synchronized void persist(Context c) {
     JSONArray a = new JSONArray();
-    try { for (Rec r : recs) a.put(new JSONObject().put("id", r.id).put("name", r.name).put("pkg", r.pkg).put("ver", r.ver).put("slug", r.slug).put("icon", r.icon).put("url", r.url).put("sha", r.sha).put("state", r.state).put("done", r.done).put("total", r.total)); } catch (Exception e) { }
+    try { for (Rec r : recs) a.put(new JSONObject().put("id", r.id).put("name", r.name).put("pkg", r.pkg).put("ver", r.ver).put("slug", r.slug).put("icon", r.icon).put("url", r.url).put("sha", r.sha).put("state", r.state).put("done", r.done).put("total", r.total)
+        .put("patchUrl", r.patchUrl).put("patchSha", r.patchSha).put("patchFromSha", r.patchFromSha).put("fullUrl", r.fullUrl).put("patchSize", r.patchSize).put("fullSize", r.fullSize).put("auto", r.auto)); } catch (Exception e) { }
     T.p(c).edit().putString("dl2", a.toString()).apply();
+  }
+  /** Queue an update: patch when it is worth it, full APK otherwise. auto means the system prompt follows by itself. */
+  static synchronized Rec enqueueUpdate(Context c, AppItem a, String fullUrl, boolean auto) {
+    Rec r = enqueueAt(c, a, fullUrl);
+    if (r != null && r.auto != auto) { r.auto = auto; persist(c); }
+    return r;
+  }
+  /** "1.1 ميجا بدل 95.5 ميجا" while a patch is running, empty otherwise. */
+  static String updateSizes(Rec r) {
+    if (r == null || r.patchUrl.isEmpty() || r.patchSize <= 0 || r.fullSize <= 0) return "";
+    return Fmt.mega(r.patchSize / 1048576.0) + " بدل " + Fmt.mega(r.fullSize / 1048576.0);
   }
   static void changed() { Net.main.post(() -> { for (Runnable r : listeners) r.run(); }); }
   static synchronized Rec find(long id) { for (Rec r : recs) if (r.id == id) return r; return null; }
@@ -54,7 +70,12 @@ final class Dl {
     if (ex != null && ex.state == DONE && file(c, ex).exists()) return ex;
     if (ex != null && ex.state != DONE) { if (url != null && !url.isEmpty() && !url.equals(ex.url)) { ex.url = url; persist(c); } resume(c, ex); return ex; }
     if (ex != null) recs.remove(ex); // DONE record whose file was deleted: drop it or it shadows the new download forever
-    Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.url = url == null ? "" : url; r.sha = a.sha;
+    Rec r = new Rec(); r.id = System.currentTimeMillis(); r.name = a.name; r.pkg = a.pkg; r.ver = a.version; r.slug = a.slug; r.icon = a.icon; r.sha = a.sha;
+    r.fullUrl = url == null ? "" : url;
+    // update by patch when the store offers one, it is small enough, and the APK it patches is still here
+    Delta.Info d = Delta.info(c, a);
+    if (d != null && Delta.base(c, d.fromSha) != null) { r.patchUrl = d.url; r.patchSha = d.patchSha; r.patchFromSha = d.fromSha; r.patchSize = d.patchSize; r.fullSize = d.fullSize; }
+    r.url = r.patchUrl.isEmpty() ? r.fullUrl : r.patchUrl;
     r.state = QUEUED; recs.add(r); persist(c); kick(c); changed();
     countDownload(a.slug); // tell the store so the app's download counter stays true
     return r;

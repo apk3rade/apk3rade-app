@@ -9,6 +9,10 @@ public final class AppItem {
   public boolean isNew;
   public boolean premium; // member-only edition
   public String minTier = "", tierNote = "";
+  // update by patch: what the store offers for this version, and its global switch
+  public String patchUrl = "", patchSha = "", patchFromSha = "", patchToSha = "";
+  public long patchSize = 0, patchFullSize = 0;
+  public int deltasEnabled = -1; // -1 not stated, 0 off, 1 on
   public List<String> shots = new ArrayList<>();
   public List<String[]> versions = new ArrayList<>(); // version, date, notes
 
@@ -24,6 +28,14 @@ public final class AppItem {
     a.sizeMb = s(o, "size_mb"); a.isNew = o.optBoolean("is_new", false); a.created = s(o, "created_at"); a.sha = s(o, "sha256"); a.minAndroid = s(o, "min_android"); a.changelog = s(o, "changelog");
     a.premium = o.optBoolean("premium_enabled", false) || o.optBoolean("is_premium", false) || o.optBoolean("premium", false) || o.optBoolean("members_only", false);
     a.minTier = s(o, "min_tier"); if (a.minTier.isEmpty()) a.minTier = s(o, "tier");
+    if (o.has("deltas_enabled") && !o.isNull("deltas_enabled")) a.deltasEnabled = o.optBoolean("deltas_enabled", true) ? 1 : 0;
+    JSONObject dl = o.optJSONObject("delta");
+    if (dl != null) {
+      a.patchUrl = s(dl, "patch_url"); a.patchSha = s(dl, "patch_sha256");
+      a.patchFromSha = s(dl, "from_sha256"); a.patchToSha = s(dl, "to_sha256");
+      a.patchSize = dl.optLong("patch_size", 0); a.patchFullSize = dl.optLong("full_size", 0);
+      if (a.patchFullSize <= 0) a.patchFullSize = dl.optLong("to_size", 0);
+    }
     a.tierNote = s(o, "premium_note");
     JSONArray sh = o.optJSONArray("screenshots");
     if (sh != null) for (int i = 0; i < sh.length(); i++) a.shots.add(sh.optString(i));
